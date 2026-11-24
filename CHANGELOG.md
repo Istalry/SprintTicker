@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Short entries no longer hide each other in the calendar.** An entry of
+  a few seconds is drawn as tall as several minutes, and it covered the
+  next entry, or the running one; such blocks now sit side by side.
+- **The picker names your own task as you made it.** Typing *backup FILES*
+  for a task of yours called *Backup files* shows *Backup files*, which is
+  the task it takes up.
+- **Today's running row shows its note** in the Note column, as a stopped
+  entry shows its comment; the title when there is no note.
+
 ## 2.0.2 — 2026-11-24
 
 2.0.1 was never released on its own: its changes are here.

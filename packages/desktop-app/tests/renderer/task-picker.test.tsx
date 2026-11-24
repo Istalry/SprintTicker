@@ -415,6 +415,8 @@ describe('TaskPicker', () => {
 
       const first = within(screen.getByRole('listbox', { name: 'Tasks' })).getAllByRole('option')[0];
       expect(first.textContent).toContain('already yours · 2 entries today, 48m');
+      // Named as it was made, not as typed (2.0.2's test run).
+      expect(first.textContent).toContain('Start "Backup files" in dash');
       expect(first.textContent).not.toContain('new project');
     });
 
@@ -424,7 +426,7 @@ describe('TaskPicker', () => {
 
       search('code review');
 
-      expect(screen.getByRole('option', { name: /A task of my own named "code review"/ }).textContent).toContain('already yours');
+      expect(screen.getByRole('option', { name: /A task of my own named "Code review"/ }).textContent).toContain('already yours');
     });
 
     it('Typed_TheSyntaxIsShown_WithTheNameTyped', async () => {

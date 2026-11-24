@@ -38,6 +38,27 @@ const block = (key: string) => screen.getByRole('button', { name: new RegExp(`^$
 const day = (name: RegExp) => screen.getByRole('group', { name });
 
 describe('WeekCalendar', () => {
+  it('Running_ShortEntriesBeside_NeverOverIt', async () => {
+    // 2.0.2: a 32 s entry was drawn 14 px tall over the running block.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 17, 14, 40));
+    try {
+      const short = entry('w9', 'DASH-1', 17, 14, 6, 0.5);
+      await open([short], {
+        getCurrentSession: vi.fn().mockResolvedValue({
+          sessionId: 'S', projectId: 'p', taskId: 't', taskKey: 'DASH-2', taskTitle: 'Clean the art', isAdHoc: false,
+          status: 'TRACKING', startTimeUtc: at(17, 14, 7), totalPausedSeconds: 0, elapsedSeconds: 33 * 60
+        })
+      });
+
+      const running = await screen.findByRole('img', { name: /^DASH-2 running since/ });
+      expect(running.style.width).toBe('calc(50% - 4px)');
+      expect(block('DASH-1').parentElement!.style.width || block('DASH-1').style.width).toBe('calc(50% - 4px)');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('Render_EachEntryABlockInItsDay_WithItsTimes', async () => {
     await open();
 

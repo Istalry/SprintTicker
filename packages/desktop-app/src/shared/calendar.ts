@@ -1,4 +1,4 @@
-import { ArgumentNullException } from './dtos';
+import { ArgumentException, ArgumentNullException } from './dtos';
 import type { Overlap, TimedEntry } from './overlap';
 import type { WorklogCorrectionDTO } from './worklog-correction';
 
@@ -55,11 +55,16 @@ export interface PlacedEntry<T> {
  * Side-by-side columns for one day's entries, as a calendar lays out events
  * at the same time: each takes the first column free at its start, and a
  * cluster of entries that overlap shares its count of columns.
+ *
+ * An entry is placed by the room it is drawn in, at least `minSeconds`: a
+ * block of 32 s is drawn as tall as several minutes, and placed by its real
+ * end it shared a column with the next entry and covered it (2.0.2).
  */
-export function placeDay<T extends TimedEntry>(entries: readonly T[]): PlacedEntry<T>[] {
+export function placeDay<T extends TimedEntry>(entries: readonly T[], minSeconds = 0): PlacedEntry<T>[] {
   if (!entries) throw new ArgumentNullException('entries');
+  if (!(minSeconds >= 0)) throw new ArgumentException('minSeconds must be 0 or more', 'minSeconds');
   const startOf = (e: TimedEntry) => Date.parse(e.startedAtUtc);
-  const endOf = (e: TimedEntry) => startOf(e) + e.durationSeconds * 1000;
+  const endOf = (e: TimedEntry) => startOf(e) + Math.max(e.durationSeconds, minSeconds) * 1000;
   const sorted = [...entries].sort((a, b) => startOf(a) - startOf(b) || endOf(b) - endOf(a));
   const placed: PlacedEntry<T>[] = [];
   let cluster: PlacedEntry<T>[] = [];
