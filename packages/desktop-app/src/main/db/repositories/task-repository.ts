@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { sameOwnName } from '../../../shared/own-work';
+import { nextOwnTaskKey, ownWorkKeyPrefix, sameOwnName } from '../../../shared/own-work';
 import { DatabaseConnection } from '../database-connection';
 import { createId, IdPrefix, isAdHocTaskId } from '../id-generator';
 import { TOMBSTONE_PROJECT_ID } from '../migrations';
@@ -323,7 +323,9 @@ export class TaskRepository {
   }
 
   /**
-   * Creates a custom ad-hoc task, shown under `adHocKey` (the configured ad-hoc key).
+   * Creates a custom ad-hoc task, keyed after `adHocKey` (the configured key
+   * for tasks of my own): MISC-1 gives MISC-n, one past the highest MISC-n of
+   * the ad-hoc tasks, archived ones too, so a key is never given twice.
    *
    * `unsorted` for an interruption's task, whose name the app made up: it
    * waits for the user to name it or move its time (migration 13). Never
@@ -339,10 +341,12 @@ export class TaskRepository {
       throw new Error('Custom title is required for ad-hoc task creation');
     }
 
+    const keys = (this.dbConn.getDb().prepare('SELECT key FROM tasks WHERE project_id = ?').all(ADHOC_PROJECT_ID) as Array<{ key: string }>)
+      .map(row => row.key);
     const adHocTask: TaskDTO = {
       id: taskId,
       projectId: ADHOC_PROJECT_ID,
-      key: adHocKey,
+      key: nextOwnTaskKey(ownWorkKeyPrefix(adHocKey), keys),
       title: customTitle,
       status: 'in_progress'
     };

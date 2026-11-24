@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Changed
+
+- **Each task of your own has its own key.** Those with no project all
+  read MISC-1, so two different tasks were two MISC-1 rows in Today. They
+  now read MISC-1, MISC-2, numbered after *Key for tasks of my own*
+  (Settings › Account › Advanced), which keys new tasks only when changed.
+  The tasks you have are numbered once, in the order you made them, the
+  first time the app starts (migration 19).
+
 ### Fixed
 
 - **Short entries no longer hide each other in the calendar.** An entry of

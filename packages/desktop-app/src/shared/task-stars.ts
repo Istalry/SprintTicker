@@ -7,8 +7,8 @@ import { UNKNOWN_PROJECT_PROVIDER_ID } from './local-provider';
  * A provider's task by its provider and key, so the star outlives the row:
  * the sync retires a task that leaves the user's scope and fetches it again
  * under the same key when it comes back. An ad-hoc task by its id, because
- * every ad-hoc task shows the same configured key (`MISC-1`), and starring
- * one by key would star them all.
+ * every ad-hoc task showed the same configured key (`MISC-1`) until
+ * migration 19 numbered them, and starring one by key starred them all.
  */
 export interface StarIdentity {
   providerId: string;

@@ -485,8 +485,8 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ hasBar = true 
               </div>
             )}
             <div className="max-w-xl">
-              <Field label="Key for tasks of my own" hint="The key new tasks of your own show in the lists; the bar shows their name alone. Their time stays in your History and is never sent.">
-                <input type="text" value={fallbackTicketKey} onChange={e => setFallbackTicketKey(e.target.value)} placeholder="e.g. MISC-1 or ADMIN-1" className={FIELD} />
+              <Field label="Key for tasks of my own" hint="How new tasks of your own with no project are keyed: MISC gives MISC-1, MISC-2… Those made already keep theirs. The bar shows their name alone; their time stays in your History and is never sent.">
+                <input type="text" value={fallbackTicketKey} onChange={e => setFallbackTicketKey(e.target.value)} placeholder="e.g. MISC or ADMIN" className={FIELD} />
               </Field>
             </div>
             {/* The queue is the consequence of what is configured above, and

@@ -578,10 +578,10 @@ tasks stays on this machine, like the time of any task of your own.
 > [!NOTE]
 > **A task of your own stays on this machine.** Its time is in History like
 > any other, but it is never sent to your provider, which has no ticket to
-> put it on. Marking it done marks it done here only. The key the window
-> shows is **Key for tasks of my own**, in Settings › Account › Advanced
-> (`MISC-1` by default); the bar shows the task's name alone, which the
-> shared key would only crowd out.
+> put it on. Marking it done marks it done here only. Each has its own key,
+> numbered after **Key for tasks of my own** in Settings › Account ›
+> Advanced: MISC gives MISC-1, MISC-2 (the default). Changing it keys new
+> tasks only. The bar shows the task's name alone.
 
 <p align="center">
   <img src="../docs/images/app-projects.png" width="80%" alt="Tasks: the projects column, and Moonlight Garden's tasks in a table with their status and who has each: me, nobody, a teammate">
