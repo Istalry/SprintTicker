@@ -1,5 +1,7 @@
 import type Database from 'better-sqlite3';
 import { createId, IdPrefix } from './id-generator';
+import { ownWorkKeyPrefix } from '../../shared/own-work';
+import { ADHOC_PROJECT_ID } from '../../shared/adhoc-project';
 
 /**
  * A single forward-only schema change.
@@ -550,6 +552,27 @@ const M018_SESSION_NOTE = `
   ALTER TABLE active_sessions ADD COLUMN note TEXT;
 `;
 
+/**
+ * A key per task of the user's own work with no project. Every such task
+ * was keyed with the setting itself, MISC-1, so Today showed two MISC-1 rows
+ * for two tasks (2.0.2). Numbered once in the order they were made, after
+ * the setting's start (MISC-1 gives MISC-1, MISC-2...), and the open
+ * session, which copies its task's key, follows. Stars name an ad-hoc task
+ * by its id, so none moves.
+ */
+function m019OwnWorkKeys(db: Database.Database): void {
+  const stored = db.prepare("SELECT value FROM settings WHERE key = 'fallback_ticket_key'").get() as { value: string } | undefined;
+  const prefix = ownWorkKeyPrefix(stored?.value);
+  const tasks = db.prepare('SELECT id FROM tasks WHERE project_id = ? ORDER BY created_at_utc, id').all(ADHOC_PROJECT_ID) as Array<{ id: string }>;
+  const setTask = db.prepare('UPDATE tasks SET key = ? WHERE id = ?');
+  const setSession = db.prepare('UPDATE active_sessions SET task_key = ? WHERE task_id = ?');
+  tasks.forEach((task, i) => {
+    const key = `${prefix}-${i + 1}`;
+    setTask.run(key, task.id);
+    setSession.run(key, task.id);
+  });
+}
+
 const M014_STARS_AND_PREVIOUS_TASK = `
   CREATE TABLE task_stars (
       provider_id TEXT NOT NULL,
@@ -637,7 +660,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 15, name: 'interruptions', up: m015Interruptions },
   { version: 16, name: 'refused-entries', up: db => db.exec(M016_REFUSED_ENTRIES) },
   { version: 17, name: 'interruption-pauses', up: db => db.exec(M017_INTERRUPTION_PAUSES) },
-  { version: 18, name: 'session-note', up: db => db.exec(M018_SESSION_NOTE) }
+  { version: 18, name: 'session-note', up: db => db.exec(M018_SESSION_NOTE) },
+  { version: 19, name: 'own-work-keys', up: m019OwnWorkKeys }
 ];
 
 /** Schema version a fully migrated database reports. */

@@ -776,4 +776,41 @@ describe('Schema Migrations', () => {
       expect(db.prepare('SELECT note FROM active_sessions').get()).toEqual({ note: 'before v2' });
     });
   });
+
+  describe('migration 19: a key per task of your own', () => {
+    const upTo18 = (setting?: string) => {
+      for (const migration of MIGRATIONS.filter(m => m.version <= 18)) migration.up(db);
+      db.pragma('user_version = 18');
+      if (setting) db.prepare("INSERT INTO settings (key, value) VALUES ('fallback_ticket_key', ?)").run(setting);
+      db.prepare("INSERT OR IGNORE INTO projects (id, key, name) VALUES ('ADHOC', 'ADHOC', 'Ad-hoc')").run();
+      db.prepare("INSERT OR IGNORE INTO projects (id, key, name) VALUES ('P', 'PF', 'Pixel Forge')").run();
+      const task = db.prepare("INSERT INTO tasks (id, project_id, key, title, status, created_at_utc) VALUES (?, ?, ?, ?, 'in_progress', ?)");
+      // Made in this order, and listed in another.
+      task.run('adhoc_b', 'ADHOC', 'MISC-1', 'Ops: Archive pass', '2026-11-24T10:00:00.000Z');
+      task.run('adhoc_a', 'ADHOC', 'MISC-1', 'Review: login page', '2026-11-24T09:00:00.000Z');
+      task.run('pf31', 'P', 'PF-31', 'Hammer', '2026-11-20T09:00:00.000Z');
+      db.prepare(
+        `INSERT INTO active_sessions (id, project_id, task_id, task_key, task_title, start_time_utc, status)
+         VALUES ('s', 'ADHOC', 'adhoc_b', 'MISC-1', 'Ops: Archive pass', '2026-11-24T11:00:00.000Z', 'TRACKING')`
+      ).run();
+    };
+    const keys = () => db.prepare('SELECT id, key FROM tasks ORDER BY id').all();
+
+    it('Migration019_NumberedInTheOrderMade_TheSessionFollows_OthersUntouched', () => {
+      upTo18();
+
+      runMigrations(db);
+
+      expect(keys()).toEqual([{ id: 'adhoc_a', key: 'MISC-1' }, { id: 'adhoc_b', key: 'MISC-2' }, { id: 'pf31', key: 'PF-31' }]);
+      expect(db.prepare('SELECT task_key FROM active_sessions').get()).toEqual({ task_key: 'MISC-2' });
+    });
+
+    it('Migration019_TheSettingsStart', () => {
+      upTo18('admin-7');
+
+      runMigrations(db);
+
+      expect(keys()).toEqual([{ id: 'adhoc_a', key: 'ADMIN-1' }, { id: 'adhoc_b', key: 'ADMIN-2' }, { id: 'pf31', key: 'PF-31' }]);
+    });
+  });
 });

@@ -66,6 +66,20 @@ export function ownProjectKeyFor(name: string, takenKeys: readonly string[]): st
   }
 }
 
+/** What a key of the user's own work starts with when no default is at hand. */
+const OWN_WORK_KEY_FALLBACK = 'MISC';
+
+/**
+ * The start of the keys of the user's own work with no project, from the
+ * setting "Key for tasks of my own": MISC-1 gives MISC, so the tasks read
+ * MISC-1, MISC-2. The setting used to be the one key every such task shared,
+ * so different tasks all read MISC-1 (2.0.2; migration 19 numbered them).
+ */
+export function ownWorkKeyPrefix(setting: string | null | undefined): string {
+  const prefix = (setting ?? '').trim().replace(/-\d+$/, '').toUpperCase();
+  return prefix || OWN_WORK_KEY_FALLBACK;
+}
+
 /** The next task key in a project: DASH-1, then one past the highest DASH-n there. */
 export function nextOwnTaskKey(projectKey: string, existingKeys: readonly string[]): string {
   const prefix = `${projectKey.toUpperCase()}-`;

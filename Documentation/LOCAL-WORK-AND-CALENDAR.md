@@ -36,7 +36,8 @@ takes the held task back up; they do not stack further.
 - **A project named in it that does not exist is made**, as one made in
   Tasks: a project of your own (`OWN_PROJECT_PROVIDER_ID`), kept on this
   computer, its key from its name (DASH), its tasks DASH-1, DASH-2 -- not
-  the shared MISC-1.
+  the shared MISC-1 (which migration 19 later replaced with MISC-1, MISC-2,
+  one per task).
 - **Main makes the project and the task, never the renderer**, inside the
   action that uses them, so Undo takes away what it made, as it does for
   work of your own today. The same choice reaches every picker that offers

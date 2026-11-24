@@ -125,11 +125,15 @@ describe('AgentService, the writes', () => {
     expect(engine.getCurrentSession()?.sessionId).toBe(before);
   });
 
-  it('Start_OwnWorkSharingAKey_RefusedWithTheCandidates_ThenByIdWorks', () => {
+  it('Start_OwnWork_ByItsOwnKey', () => {
+    // Every task of your own shared MISC-1 until 2.0.2, and a key named
+    // them all; each has its own now (migration 19), so the key is enough.
     const first = engine.createOwnTask('Code review');
-    engine.createOwnTask('Team sync');
+    const second = engine.createOwnTask('Team sync');
+    expect(first.key).not.toBe(second.key);
 
-    expect(() => agent.run('start', { task: first.key })).toThrow(expect.objectContaining({ code: 'invalid-request', message: expect.stringContaining('Code review') }));
+    agent.run('start', { task: second.key });
+    expect(engine.getCurrentSession()?.taskTitle).toBe('Team sync');
     agent.run('start', { task: first.id });
     expect(engine.getCurrentSession()?.taskTitle).toBe('Code review');
   });

@@ -1120,10 +1120,10 @@
       <div class="note"><span class="label">A task of your own stays on this machine.</span>
       <p>Its time is in History like
       any other, but it is never sent to your provider, which has no ticket to
-      put it on. Marking it done marks it done here only. The key the window
-      shows is <strong>Key for tasks of my own</strong>, in Settings › Account › Advanced
-      (<code>MISC-1</code> by default); the bar shows the task&#39;s name alone, which the
-      shared key would only crowd out.</p>
+      put it on. Marking it done marks it done here only. Each has its own key,
+      numbered after <strong>Key for tasks of my own</strong> in Settings › Account ›
+      Advanced: MISC gives MISC-1, MISC-2 (the default). Changing it keys new
+      tasks only. The bar shows the task&#39;s name alone.</p>
       </div>
       <p align="center">
         <img src="images/app-projects.png" width="80%" alt="Tasks: the projects column, and Moonlight Garden's tasks in a table with their status and who has each: me, nobody, a teammate">
@@ -3777,7 +3777,7 @@
       </tr>
       <tr>
       <td align="left"><code>tasks</code></td>
-      <td align="left">Cached tasks: <code>status</code> is <code>todo</code> / <code>in_progress</code> / <code>done</code>; <code>priority_rank</code> is 0 (most urgent) to 4, or NULL; <code>archived_at_utc</code> set on a task that left the lists but has worklogs; <code>description</code> is the start of the provider&#39;s, as plain text; <code>ownership</code> is <code>mine</code>, <code>unassigned</code> or <code>other</code>, with <code>assignee_name</code> on a teammate&#39;s (migration 12); <code>unsorted</code> is 1 on an interruption&#39;s ad-hoc task until it is named or its time moved (migration 13)</td>
+      <td align="left">Cached tasks: <code>status</code> is <code>todo</code> / <code>in_progress</code> / <code>done</code>; <code>priority_rank</code> is 0 (most urgent) to 4, or NULL; <code>archived_at_utc</code> set on a task that left the lists but has worklogs; <code>description</code> is the start of the provider&#39;s, as plain text; <code>ownership</code> is <code>mine</code>, <code>unassigned</code> or <code>other</code>, with <code>assignee_name</code> on a teammate&#39;s (migration 12); <code>unsorted</code> is 1 on an interruption&#39;s ad-hoc task until it is named or its time moved (migration 13). An ad-hoc task&#39;s <code>key</code> is its own, MISC-n after the setting&#39;s start; migration 19 numbered those that shared the setting itself, in the order made, and the open session&#39;s copy with them</td>
       </tr>
       <tr>
       <td align="left"><code>active_sessions</code></td>
@@ -3785,7 +3785,7 @@
       </tr>
       <tr>
       <td align="left"><code>task_stars</code></td>
-      <td align="left">Starred tasks, keyed by <code>provider_id</code> and <code>task_key</code> so a star survives the task being retired and fetched again under a new id; an ad-hoc task is keyed by its id under <code>adhoc</code>, since every ad-hoc task shows the same key. <code>task_id</code> is the row last seen (migration 14)</td>
+      <td align="left">Starred tasks, keyed by <code>provider_id</code> and <code>task_key</code> so a star survives the task being retired and fetched again under a new id; an ad-hoc task is keyed by its id under <code>adhoc</code>, since every ad-hoc task showed the same key until migration 19. <code>task_id</code> is the row last seen (migration 14)</td>
       </tr>
       <tr>
       <td align="left"><code>paused_intervals</code></td>
@@ -4354,7 +4354,7 @@
       </tr>
       <tr>
       <td align="left"><code>provider:create-adhoc</code></td>
-      <td align="left">A local task with no ticket. Its key is the configured ad-hoc key (<code>fallback_ticket_key</code>, <code>MISC-1</code> by default); its time is never queued for a provider</td>
+      <td align="left">A local task with no ticket. Its key is numbered after the configured ad-hoc key (<code>fallback_ticket_key</code>, <code>MISC-1</code> by default, gives MISC-1, MISC-2), one past the highest of the ad-hoc tasks; its time is never queued for a provider</td>
       </tr>
       <tr>
       <td align="left"><code>provider:fetch-op-statuses</code></td>

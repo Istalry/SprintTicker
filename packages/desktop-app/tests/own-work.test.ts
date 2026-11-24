@@ -10,7 +10,7 @@ import { OWN_PROJECT_PROVIDER_ID } from '../src/shared/local-provider';
 import { ADHOC_PROJECT_ID } from '../src/shared/adhoc-project';
 import { WORKLOG_COMMENTS } from '../src/shared/worklog-comments';
 import { projectMarkOf } from '../src/shared/project-mark';
-import { checkOwnWork, nextOwnTaskKey, ownProjectKeyFor, parseOwnWorkLine, sameOwnName } from '../src/shared/own-work';
+import { checkOwnWork, nextOwnTaskKey, ownProjectKeyFor, ownWorkKeyPrefix, parseOwnWorkLine, sameOwnName } from '../src/shared/own-work';
 
 /** Work of your own on the fly (LOCAL-WORK-AND-CALENDAR.md §2, phase T1). */
 describe('work of your own on the fly', () => {
@@ -43,6 +43,11 @@ describe('work of your own on the fly', () => {
     it('NextOwnTaskKey_OnePastTheHighest', () => {
       expect(nextOwnTaskKey('DASH', [])).toBe('DASH-1');
       expect(nextOwnTaskKey('DASH', ['DASH-1', 'DASH-7', 'OTHER-9', 'DASH-x'])).toBe('DASH-8');
+    });
+
+    it('OwnWorkKeyPrefix_TheSettingWithoutItsNumber', () => {
+      expect([ownWorkKeyPrefix('MISC-1'), ownWorkKeyPrefix(' admin-12 '), ownWorkKeyPrefix('OPS'), ownWorkKeyPrefix(''), ownWorkKeyPrefix(null)])
+        .toEqual(['MISC', 'ADMIN', 'OPS', 'MISC', 'MISC']);
     });
 
     it('CheckOwnWork_TrimsAndRefusesWhatIsNotOne', () => {
@@ -113,6 +118,15 @@ describe('work of your own on the fly', () => {
       expect(again.taskId).toBe(first.taskId);
       expect(again).toMatchObject({ taskKey: 'DASH2-1', taskTitle: 'Backup files' });
       expect(tasks.getTasksByProjectId('DASH2')).toHaveLength(1);
+    });
+
+    it('StartOwnWork_NoProject_EachTaskItsOwnKey', () => {
+      // 2.0.2: every one read MISC-1, two rows of MISC-1 in Today.
+      const review = engine.startOwnWork({ title: 'Review: login page' });
+      const archive = engine.startOwnWork({ title: 'Archive pass' });
+      const third = engine.startOwnWork({ title: 'Third' });
+
+      expect([review.taskKey, archive.taskKey, third.taskKey]).toEqual(['MISC-1', 'MISC-2', 'MISC-3']);
     });
 
     it('StartOwnWork_NoProject_TheSameNameAgain_OneTask', () => {
