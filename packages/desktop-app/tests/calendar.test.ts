@@ -32,6 +32,19 @@ describe('calendar', () => {
     expect(placed).toEqual({ a: [0, 2], b: [1, 2], c: [0, 2], d: [0, 1] });
   });
 
+  it('PlaceDay_AShortEntry_TakesTheRoomItIsDrawnIn', () => {
+    // 2.0.2: a 32 s block drawn as tall as 17 minutes shared a column with
+    // the entry 8 s after it, and covered it.
+    const short = { id: 'short', startedAtUtc: at(14, 6), durationSeconds: 32 };
+    const next = { id: 'next', startedAtUtc: new Date(Date.parse(at(14, 6)) + 40_000).toISOString(), durationSeconds: 13 * 60 };
+
+    const side = (minSeconds?: number) => placeDay([short, next], minSeconds).map(p => [p.entry.id, p.column, p.columns]);
+
+    expect(side()).toEqual([['short', 0, 1], ['next', 0, 1]]);
+    expect(side(17.5 * 60)).toEqual([['short', 0, 2], ['next', 1, 2]]);
+    expect(() => placeDay([short], -1)).toThrow();
+  });
+
   it('MovedEntry_SnapsTheShift_KeepsLengthAndNote_AcrossDays', () => {
     const moved = movedEntry(entry('a', 9, 0, 50, 'Hammer'), 67, 1);
 

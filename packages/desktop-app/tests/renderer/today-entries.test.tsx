@@ -76,6 +76,18 @@ describe('Today entries', () => {
     expect(screen.getByText(', running')).toBeTruthy();
   });
 
+  it('Running_TheNoteInTheNoteColumn_ElseTheTitle', () => {
+    // 2.0.2 showed the title there, the note only on the card above.
+    installElectronApi();
+    const { unmount } = render(<TodayEntries session={{ ...RUNNING, note: 'before v2' }} worklogs={[]} />);
+    const running = screen.getByText('before v2').closest('tr')!;
+    expect(running.textContent).not.toContain(RUNNING.taskTitle);
+    unmount();
+
+    render(<TodayEntries session={RUNNING} worklogs={[]} />);
+    expect(screen.getByText(RUNNING.taskTitle)).toBeTruthy();
+  });
+
   it('Header_AnotherDaysToPlace_NotCountedToday', async () => {
     installElectronApi({
       getInterruptionsToPlace: vi.fn().mockResolvedValue([{ ...TO_PLACE, startedAtUtc: '2026-01-05T09:00:00.000Z' }])

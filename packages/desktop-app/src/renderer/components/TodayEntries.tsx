@@ -115,8 +115,10 @@ export const TodayEntries: React.FC<{ session: ActiveSessionDTO | null; worklogs
                     )}
                   </span>
                 </td>
-                {/* The rows' own pattern (C18): the note column, a duration, HH:MM. */}
-                <td className={`${cell} text-text-secondary`}>{session.taskTitle}</td>
+                {/* The rows' own pattern (C18): the note column, a duration, HH:MM.
+                    The note when there is one, as a stopped entry shows its
+                    comment, else the title in grey (2.0.2 showed the title). */}
+                <td className={`${cell} ${session.note ? 'text-text-primary' : 'text-text-secondary'}`}>{session.note || session.taskTitle}</td>
                 <td className={`${cell} font-mono font-bold whitespace-nowrap ${session.status === 'TRACKING' ? 'text-accent-green' : 'text-accent-amber'}`}>
                   {formatHoursAndMinutes(session.elapsedSeconds)}
                   <span className="sr-only">{session.status === 'TRACKING' ? ', running' : ', paused'}</span>

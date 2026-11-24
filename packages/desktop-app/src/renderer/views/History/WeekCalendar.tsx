@@ -12,7 +12,7 @@ import {
   snapMinutes
 } from '../../../shared/calendar';
 import { dayGaps, Span, spanOf, workingWindow } from '../../../shared/day-gaps';
-import { findOverlaps } from '../../../shared/overlap';
+import { findOverlaps, TimedEntry } from '../../../shared/overlap';
 import { closedWeekWarning, isInClosedWeek } from '../../../shared/closed-week';
 import { checkWorklogCorrection, WorklogCorrectionDTO } from '../../../shared/worklog-correction';
 import { EntryAction, useEntryActions } from '../../components/EntryActions';
@@ -30,6 +30,10 @@ const MINUTE_PX = CALENDAR_HOUR_PX / 60;
 const DRAG_THRESHOLD_PX = 4;
 /** The shortest block drawn, so a two-minute entry can still be hit. */
 const BLOCK_MIN_PX = 14;
+/** That height as time: what a block takes up, so blocks are placed side by side by it. */
+const BLOCK_MIN_SECONDS = (BLOCK_MIN_PX / MINUTE_PX) * 60;
+/** The running session among a day's entries, placed with them; no worklog has this id. */
+const RUNNING_ID = 'running-session';
 /** Weekdays shown even when empty: Monday to Friday. A weekend shows when it has time. */
 const WEEKDAYS_SHOWN = 5;
 
@@ -325,18 +329,33 @@ export const WeekCalendar: React.FC<{
                       style={{ top: Math.min(drag.fromY, drag.fromY + drag.dy) - drag.columnTop, height: Math.abs(drag.dy) }}
                     />
                   )}
-                  {running && (
-                    <div
-                      role="img"
-                      aria-label={`${running.label} running since ${clock(running.startMs)}`}
-                      className="absolute inset-x-1 rounded bg-accent-green/20 border border-accent-green px-1.5 text-[11px] text-white overflow-hidden"
-                      style={at(running)}
-                      onPointerDown={e => e.stopPropagation()}
-                    >
-                      <span className="font-mono font-bold">{running.label}</span> running
-                    </div>
-                  )}
-                  {placeDay(dayEntries).map(({ entry: log, column, columns }) => {
+                  {placeDay<WorklogDTO | (TimedEntry & { runningLabel: string })>(
+                    [
+                      ...dayEntries,
+                      // Placed with the entries, never under them: short blocks
+                      // drawn over the running one hid it (2.0.2).
+                      ...(running
+                        ? [{ id: RUNNING_ID, startedAtUtc: new Date(running.startMs).toISOString(), durationSeconds: (running.endMs - running.startMs) / 1000, runningLabel: running.label }]
+                        : [])
+                    ],
+                    BLOCK_MIN_SECONDS
+                  ).map(({ entry, column, columns }) => {
+                    if ('runningLabel' in entry && running) {
+                      const place = at(running);
+                      return (
+                        <div
+                          key={RUNNING_ID}
+                          role="img"
+                          aria-label={`${running.label} running since ${clock(running.startMs)}`}
+                          className="absolute rounded bg-accent-green/20 border border-accent-green px-1.5 text-[11px] text-white overflow-hidden"
+                          style={{ top: place.top, height: place.height, left: `calc(${(column / columns) * 100}% + 2px)`, width: `calc(${100 / columns}% - 4px)` }}
+                          onPointerDown={e => e.stopPropagation()}
+                        >
+                          <span className="font-mono font-bold">{running.label}</span> running
+                        </div>
+                      );
+                    }
+                    const log = entry as WorklogDTO;
                     const span = spanOf(log);
                     const place = at(span);
                     const isDragged = drag && drag.log?.id === log.id && drag.moved;

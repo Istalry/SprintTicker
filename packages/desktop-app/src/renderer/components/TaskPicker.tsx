@@ -556,18 +556,22 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
             <span>all {row.count} of my open tasks</span>
           </button>
         );
-      case 'own':
+      case 'own': {
+        // A task already yours is named as it was made, as its project is:
+        // "backup FILES" typed takes up "Backup files", and says so (2.0.2).
+        const named = row.title ? ownTaskNamed(row.title, row.project)?.title ?? row.title : '';
         return (
           <button key={`own-${i}`} type="button" role="option" aria-selected={active} id={optionId(index)} tabIndex={-1} className={`${base} text-text-secondary`} onMouseEnter={focus} onClick={() => activate(row)}>
             <PlusCircle className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">
               {row.project
-                ? <>{takesNote ? 'Start' : 'A task of my own:'} &quot;{row.title}&quot; in {row.project}</>
-                : row.title ? <>A task of my own named &quot;{row.title}&quot;</> : 'A task of my own…'}
+                ? <>{takesNote ? 'Start' : 'A task of my own:'} &quot;{named}&quot; in {row.project}</>
+                : named ? <>A task of my own named &quot;{named}&quot;</> : 'A task of my own…'}
             </span>
             <span className="ml-auto shrink-0 text-[11px] text-text-secondary">{ownRowNote(row)}</span>
           </button>
         );
+      }
       case 'own-form':
         return (
           <button key="own-form" type="button" role="option" aria-selected={active} id={optionId(index)} tabIndex={-1} className={`${base} text-text-secondary`} onMouseEnter={focus} onClick={() => activate(row)}>
