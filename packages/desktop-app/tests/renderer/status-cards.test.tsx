@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { StatusCards, BAR_UNPLUGGED_GRACE_MS } from '../../src/renderer/components/StatusCards';
 import { DeviceStatusDTO, SyncQueueItemDTO, WorklogDTO } from '../../src/shared/dtos';
 import { SyncHealthDTO } from '../../src/shared/sync-health';
 import { installElectronApi } from './electron-api-mock';
+import { setRegionalLocale } from '../../src/renderer/utils/formatters';
 
 const BAR_UP = { enabled: true, connected: true, ipAddress: '10.0.4.20', connectionType: 'usb' } as DeviceStatusDTO;
 const health = (over: Partial<SyncHealthDTO>): SyncHealthDTO => ({
@@ -25,7 +26,12 @@ const card = (name: string | RegExp) => screen.findByRole('region', { name });
 
 /** S31's states on Today (P11b): each says what still works. */
 describe('Status cards', () => {
+  // Times follow Windows' regional format, which is the runner's here: CI's
+  // en-US wrote 09:12 AM. Pinned to a 24-hour one, as the user's is.
+  beforeEach(() => setRegionalLocale('en-GB'));
+
   afterEach(() => {
+    setRegionalLocale(undefined);
     vi.useRealTimers();
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   });
