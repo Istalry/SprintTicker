@@ -3,6 +3,7 @@ import { DatabaseConnection } from '../src/main/db/database-connection';
 import { WorklogRepository } from '../src/main/db/repositories/worklog-repository';
 import { TaskRepository } from '../src/main/db/repositories/task-repository';
 import { findOverlaps, heldByOverlap, overlapOf, TimedEntry } from '../src/shared/overlap';
+import { UNDO_WINDOW_MS } from '../src/main/sync/sync-constants';
 
 const entry = (id: string, start: string, minutes: number, sessionId = `s-${id}`): TimedEntry => ({
   id,
@@ -49,7 +50,9 @@ describe('the queue holds an overlapping entry', () => {
   let dbConn: DatabaseConnection;
   let worklogs: WorklogRepository;
 
-  const LATER = '2026-12-01T00:00:00.000Z';
+  // Past the undo hold of a row queued now. A fixed date stopped being later
+  // on the day it was reached (2026-12-01), and every row read as not due.
+  const LATER = new Date(Date.now() + UNDO_WINDOW_MS + 60_000).toISOString();
   const log = (id: string, start: string, minutes: number, sessionId = `s-${id}`) => {
     worklogs.saveWorklog({
       id, sessionId, taskId: 'T', durationSeconds: minutes * 60,
