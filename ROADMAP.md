@@ -1652,6 +1652,9 @@ already measures.
 - [x] **minimatch** (2026-11-17): ESLint 10.15 moved to 11; an override
   takes typescript-eslint 8.71 and electron-builder's `@electron/universal`
   across from 10 and 9. 3 and 5 are outside the advisory's range.
+- [x] **ws and cross-spawn** (2026-12-02): ws 8.23.1 in the app and, by
+  override, in the plugin's bundle (plugin 0.6.6); cross-spawn 7.1.2 under
+  ESLint, by override within 7.
 - [ ] **tar 8 under electron-builder.** Seventeen tar advisories
   (2026-12-01/02) are fixed only in 8, a new API: forced, it would break
   electron-builder's `tar.extract` and `tar.create`. 7.5.24 is pinned for
