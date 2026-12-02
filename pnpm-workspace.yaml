@@ -103,11 +103,14 @@ overrides:
   zod@4: '^4.6.6'
 
   # <11.0.1: globparts amplification, quadratic CPU on a crafted pattern,
-  # GHSA-g3hv-75wg-m249 -- fixed only in 11. ESLint 10.15 asks for 11 itself.
-  # Forced across a major for the rest (2026-11-17), every one passing only
-  # globs this repository writes:
-  #  - 10.x: typescript-eslint 8.71, whose 8.73 asks for ^11.0.1 with no other
-  #    change to how it calls it. Drop this line with that upgrade.
+  # GHSA-g3hv-75wg-m249 -- fixed only in 11. ESLint 10 and typescript-eslint
+  # 8.74 ask for 11 themselves. Forced across a major for the rest
+  # (2026-11-17), every one passing only globs this repository writes:
+  #  - 10.x: electron-builder's app-builder-lib, still ^10.2.5 in 26.18.
+  #    Every build since 2026-11-17 packed on 11, 2.0.1 and 2.0.2 included.
+  #    typescript-eslint 8.71 asked for 10 too, and left with 8.73; this
+  #    line was once meant to go with it, which would have put
+  #    app-builder-lib back on 10.2.6 (2026-12-02).
   #  - 9.x: electron-builder 26's @electron/universal 2, which merges macOS
   #    universal builds -- a path a Windows-only build never runs. It calls
   #    only `minimatch(path, pattern, { matchBase: true })`, unchanged in 11.

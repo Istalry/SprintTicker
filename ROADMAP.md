@@ -1650,8 +1650,10 @@ already measures.
   has no fixed 3.x, and minimatch, fixed only in 11 while its users ask for
   3, 5, 9 and 10.
 - [x] **minimatch** (2026-11-17): ESLint 10.15 moved to 11; an override
-  takes typescript-eslint 8.71 and electron-builder's `@electron/universal`
-  across from 10 and 9. 3 and 5 are outside the advisory's range.
+  takes typescript-eslint 8.71, electron-builder's `app-builder-lib` and its
+  `@electron/universal` across from 10 and 9. 3 and 5 are outside the
+  advisory's range. typescript-eslint 8.74 asks for 11 itself (2026-12-02);
+  the 10 line stays for `app-builder-lib`, still on ^10 in 26.18.
 - [x] **ws and cross-spawn** (2026-12-02): ws 8.23.1 in the app and, by
   override, in the plugin's bundle (plugin 0.6.6); cross-spawn 7.1.2 under
   ESLint, by override within 7.
