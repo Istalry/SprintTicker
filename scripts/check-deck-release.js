@@ -16,12 +16,27 @@
  * out `bin/plugin.js.map`, which the folder holds, so that comparison failed
  * on the very pack it was made from.
  *
+ * Text is compared with its line endings made equal. A checkout writes the
+ * folder's `.gitignore` with this machine's line endings, so a pack built
+ * by hand and one built by CI differed on that file alone, from the same
+ * commit: v2.0.2's tag build failed on 2.0.0's hand-built pack (2026-12-02).
+ * A line ending changes nothing Stream Deck runs.
+ *
  *   node scripts/check-deck-release.js <previous pack, unzipped> <new pack, unzipped>
  */
 const fs = require('fs');
 const path = require('path');
 
 const PLUGIN_SUFFIX = '.sdPlugin';
+
+/** How far into a file a NUL byte is looked for, as Git does, to call it binary. */
+const BINARY_SNIFF_BYTES = 8000;
+
+/** Text with CRLF made LF; a binary file (a NUL early on) as it is. */
+function withoutLineEndingNoise(content) {
+  if (content.subarray(0, BINARY_SNIFF_BYTES).includes(0)) return content;
+  return Buffer.from(content.toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
+}
 
 /** The .sdPlugin folder itself, or the one an unzipped pack holds. */
 function findPluginDir(root) {
@@ -53,7 +68,7 @@ function readPlugin(dir) {
         delete manifest.Version;
         content = Buffer.from(JSON.stringify(manifest));
       }
-      files.set(child, content);
+      files.set(child, withoutLineEndingNoise(content));
     }
   };
   walk('');

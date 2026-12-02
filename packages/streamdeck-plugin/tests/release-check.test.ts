@@ -104,6 +104,27 @@ describe('readPlugin and main', () => {
     log.mockRestore();
   });
 
+  it('Main_OnlyLineEndingsDiffer_PassesAtTheSameVersion', () => {
+    // A hand-built pack and CI's, from one commit: the folder's .gitignore
+    // came out CRLF in one and LF in the other (v2.0.2's tag build).
+    root = mkdtempSync(path.join(os.tmpdir(), 'deck-release-'));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const previous = pack('previous', '0.4.0.0', 'x');
+    const current = pack('current', '0.4.0.0', 'x');
+    writeFileSync(path.join(previous, 'io.example.test.sdPlugin', '.gitignore'), '# built\nbin/\nimgs/\n');
+    writeFileSync(path.join(current, 'io.example.test.sdPlugin', '.gitignore'), '# built\r\nbin/\r\nimgs/\r\n');
+    expect(check.main([previous, current])).toBe(0);
+    log.mockRestore();
+  });
+
+  it('ReadPlugin_BinaryFile_KeepsItsCarriageReturns', () => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'deck-release-'));
+    const dir = path.join(pack('a', '0.4.0.0', 'x'), 'io.example.test.sdPlugin');
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+    writeFileSync(path.join(dir, 'icon.png'), png);
+    expect(check.readPlugin(dir).files.get('icon.png')).toEqual(png);
+  });
+
   it('Main_NoPreviousFolder_Passes', () => {
     root = mkdtempSync(path.join(os.tmpdir(), 'deck-release-'));
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
