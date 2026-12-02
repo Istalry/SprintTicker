@@ -115,6 +115,13 @@ overrides:
   minimatch@10: '^11.0.5'
   minimatch@9: '^11.0.5'
 
+  # <7.5.24: a non-finite PAX size (Infinity) passes validation and loses
+  # entries on extraction, GHSA-ph3c-p786-j4rp -- the one advisory of the
+  # 2026-12-02 batch fixed inside 7. Via electron-builder's app-builder-lib,
+  # and node-gyp under @electron/rebuild, which never runs here. The rest of
+  # the batch is fixed only in 8, listed below.
+  tar@7: '^7.5.24'
+
   # More advisories have no fixed release to pin, so they stay open on
   # purpose (2026-10-15). Each is reachable only at build time, unless said
   # otherwise, and none can be fed input from outside this repository:
@@ -134,3 +141,14 @@ overrides:
   #    inside the Stream Deck plugin's bundle -- the one entry here that ships.
   #    What it validates there comes from the Stream Deck app on the same
   #    machine. Drop it when @elgato/utils moves to zod 4.
+#  - tar 7.x, seventeen advisories of 2026-12-01/02 (GHSA-25mm-r35j-6hgm,
+#    -98v3-7xjr-fg83, -72fp-85cc-g945, -6wwr-g865-f46r, -wpwg-r92p-fjjh,
+#    -rgjp-p5j7-w36x, -qv2w-fc3h-pm27, -p96f-8xj2-g85p, -mpg7-vg3p-wc3m,
+#    -ffhw-4r4q-5cwv, -7c32-79xj-j3jp, -mhqm-9wj8-w7r4, -jmj2-9c5q-vw73,
+#    -hqgx-p3r3-2cfg, -gvrf-jx37-rjv5, -4pf9-5fpx-xmr6, -3wwj-8j6r-q339), fixed
+#    only in 8.0, a new API with no streams, callbacks or `sync` option:
+#    forced, it would break electron-builder's `tar.extract` and `tar.create`.
+#    electron-builder 26.18 and node-gyp 13.1 still ask for ^7.5.7. tar
+#    extracts only what electron-builder downloads itself (a .tar.gz toolchain;
+#    Electron comes as a zip on Windows) and builds tar targets we do not
+#    make; node-gyp never runs here. Drop it when electron-builder moves to 8.
