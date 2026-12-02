@@ -1652,6 +1652,11 @@ already measures.
 - [x] **minimatch** (2026-11-17): ESLint 10.15 moved to 11; an override
   takes typescript-eslint 8.71 and electron-builder's `@electron/universal`
   across from 10 and 9. 3 and 5 are outside the advisory's range.
+- [ ] **tar 8 under electron-builder.** Seventeen tar advisories
+  (2026-12-01/02) are fixed only in 8, a new API: forced, it would break
+  electron-builder's `tar.extract` and `tar.create`. 7.5.24 is pinned for
+  the one fixed in 7. Leaves when electron-builder moves to tar 8; tar
+  runs only while packaging.
 - [ ] **zod 3 in the Stream Deck plugin.** Leaves when `@elgato/utils` moves
   to zod 4; its input is the Stream Deck app on the same machine.
 - [ ] **Tailwind 3 -> 4.** It drops postcss-selector-parser and the

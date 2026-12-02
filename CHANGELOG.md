@@ -10,6 +10,11 @@
   (Settings › Account › Advanced), which keys new tasks only when changed.
   The tasks you have are numbered once, in the order you made them, the
   first time the app starts (migration 19).
+- **tar 7.5.24 in the build tools**, by an override within 7: one of
+  eighteen tar advisories published on 2026-12-01/02. The other seventeen
+  are fixed only in tar 8, a new API that electron-builder and node-gyp
+  have not adopted; they stay open, recorded in `pnpm-workspace.yaml`. tar
+  runs only while packaging, never in the installed app.
 
 ### Fixed
 
