@@ -122,6 +122,16 @@ overrides:
   # the batch is fixed only in 8, listed below.
   tar@7: '^7.5.24'
 
+  # <8.23.0: automatic pong replies with no bound exhaust memory,
+  # GHSA-37g9-w4hg-h9qr. The app asks for ^8.23.1 itself, for its Stream Deck
+  # socket; this is for the copy @elgato/streamdeck 3.0.4 asks for, which is
+  # bundled into the plugin -- so the plugin's version moves with it.
+  ws@8: '^8.23.1'
+
+  # 7.0.x: command injection on Windows when spawning a batch file,
+  # GHSA-ghv9-86vm-4v8m. Via ESLint, so only in `pnpm lint`.
+  cross-spawn@7: '^7.1.2'
+
   # More advisories have no fixed release to pin, so they stay open on
   # purpose (2026-10-15). Each is reachable only at build time, unless said
   # otherwise, and none can be fed input from outside this repository:

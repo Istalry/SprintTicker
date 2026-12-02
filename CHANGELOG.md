@@ -15,6 +15,13 @@
   are fixed only in tar 8, a new API that electron-builder and node-gyp
   have not adopted; they stay open, recorded in `pnpm-workspace.yaml`. tar
   runs only while packaging, never in the installed app.
+- **ws 8.23.1**, in the app's Stream Deck socket and inside the plugin:
+  unbounded automatic pong replies could exhaust memory
+  (GHSA-37g9-w4hg-h9qr). The plugin is 0.6.6 for it, since its bundle
+  changed; nothing else in it did.
+- **cross-spawn 7.1.2** under ESLint, by an override within 7: command
+  injection on Windows when spawning a batch file (GHSA-ghv9-86vm-4v8m).
+  Only `pnpm lint` reaches it.
 
 ### Fixed
 
