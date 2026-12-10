@@ -83,6 +83,8 @@ export const WorklogHistoryView: React.FC<WorklogHistoryViewProps> = ({ checkWee
   // The day, or the week it falls in (S15) as a sheet or a calendar (T3):
   // one date for all three, so switching keeps the place.
   const [mode, setMode] = useState<'day' | 'week' | 'calendar'>(checkWeekOf ? 'week' : 'day');
+  // The entry selected on the day, in its strip and its table alike (2.1).
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   // Check my week (S15b), over the week shown.
   const [checking, setChecking] = useState(Boolean(checkWeekOf));
   const [exported, setExported] = useState<{ ok: boolean; text: string } | null>(null);
@@ -253,7 +255,11 @@ export const WorklogHistoryView: React.FC<WorklogHistoryViewProps> = ({ checkWee
             schedule={day.schedule}
             running={day.running}
             untilMs={selectedDate === today ? day.readAtMs : undefined}
-            onEntry={log => entries.run(log, 'edit')}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onAction={(log, action) => entries.run(log, action)}
+            onChanged={() => setRevision(r => r + 1)}
+            providerName={providerName}
             onGap={gap => setAdding({
               dateKey: selectedDate,
               start: toLocalInput(new Date(gap.startMs)),
@@ -276,6 +282,8 @@ export const WorklogHistoryView: React.FC<WorklogHistoryViewProps> = ({ checkWee
                     onAction={action => entries.run(log, action)}
                     onRename={name => renameTask(log.taskId, name)}
                     providerName={providerName}
+                    selected={selectedId === log.id}
+                    onSelect={() => setSelectedId(log.id)}
                   />
                 ))}
               </tbody>

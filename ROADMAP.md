@@ -1377,11 +1377,20 @@ Ordered; each says what has to be true first.
 
 ---
 
+- **One way to edit an entry in History; updates in one click** (the
+  user's feedback, 2026-12-10). The plan and the user's answers are
+  [PLAN-2.1.md](Documentation/PLAN-2.1.md). **History editing is done**
+  (2026-12-10), not released: the day's strip edits an entry as the
+  calendar does, with handles, a shared selection with the table, drags on
+  five minutes (one with Alt), a live time label and arrow keys. **Left:**
+  the update popup and one-click install, which reopens the 2026-09-09
+  decision under §2 and starts with measuring SmartScreen (U0).
+
 ## Test coverage: 80/70 reached on the honest metric
 
 **Done**, as of the Jira provider, and raised again since. The suite measures
-**93.46 statements / 87.16 branches / 94.26 functions / 95.86 lines across 4151
-tests in 207 files** (2026-11-24, with work of your own in projects and History's calendar), and the floor is
+**93.49 statements / 87.22 branches / 94.12 functions / 95.88 lines across 4184
+tests in 207 files** (2026-12-10, with History's one way of editing an entry), and the floor is
 ratcheted to 92 / 85 / 90 / 93.5.
 
 It read 80/70 once before, until `@vitest/coverage-v8` 1 became 5 and AST-aware

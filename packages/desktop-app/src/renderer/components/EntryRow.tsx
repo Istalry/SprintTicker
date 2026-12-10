@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { WorklogDTO } from '../../shared/dtos';
 import { StateWord } from '../../shared/words';
 import { formatHoursMinutes, formatHoursAndMinutes } from '../utils/formatters';
@@ -27,11 +27,16 @@ export const EntriesHead: React.FC<{ providerName: string }> = ({ providerName }
   </thead>
 );
 
+/** A click on one of these in a row is theirs, not a selection of the row. */
+const OWN_CLICK = 'button, a, input, textarea, [role="menu"]';
+
 /**
  * One entry (S5, S14): ⚡ for time that started as an interruption, its
  * task, the note the provider shows, where it stands there, and ⋯ for
- * Correct, ↳ Move and Delete. Ad-hoc work is named in place when
- * `onRename` is given.
+ * Correct, ↳ Move and Delete. Ad-hoc work is renamed from ⋯ when
+ * `onRename` is given: a pencil on the note read as a way to edit the
+ * entry (2.1). With `onSelect`, a click on the row selects it, and History's
+ * strip shows the same entry selected.
  */
 export const EntryRow: React.FC<{
   log: WorklogDTO;
@@ -39,34 +44,55 @@ export const EntryRow: React.FC<{
   onRename?: (name: string) => Promise<void>;
   /** The provider's name, for "Keep off Jira" on a refused entry. */
   providerName?: string;
-}> = ({ log, onAction, onRename, providerName }) => (
-  <tr className={`transition-colors ${log.fromInterruption ? 'bg-accent-amber/5 hover:bg-accent-amber/10' : 'hover:bg-dark-700/50'}`}>
-    <td className={`${ENTRY_CELL} font-mono font-bold text-text-primary whitespace-nowrap`}>
-      <span className="inline-flex items-center gap-1.5">
-        {log.fromInterruption && <span title="Started as an interruption" className="text-accent-amber"><span aria-hidden="true">⚡</span><span className="sr-only">Started as an interruption:</span></span>}
-        {log.taskKey ?? log.taskId}
-        {log.hasTaskPage && <TaskPageButton taskId={log.taskId} taskKey={log.taskKey ?? log.taskId} />}
-      </span>
-    </td>
-    <td className={`${ENTRY_CELL} text-text-primary`}>
-      <span className="inline-flex flex-wrap items-center gap-2">
-        {log.adHoc && onRename && log.taskTitle ? (
-          <InlineRename
-            title={log.taskTitle}
-            ownerId={log.taskId}
-            onRename={onRename}
-            className="text-text-primary"
-            inputClassName="bg-dark-800 border border-focus rounded px-2 py-0.5 text-white outline-none"
-          />
-        ) : (
-          log.comment || <span className="text-text-secondary">{log.taskTitle ?? ''}</span>
-        )}
-        {log.unsorted && <span className={TO_PLACE_BADGE} title="An interruption not placed on a task yet.">{StateWord.TO_PLACE}</span>}
-      </span>
-    </td>
-    <td className={`${ENTRY_CELL} font-mono text-text-primary font-bold whitespace-nowrap`}>{formatHoursAndMinutes(log.durationSeconds)}</td>
-    <td className={`${ENTRY_CELL} text-xs text-text-secondary font-mono`}>{formatHoursMinutes(new Date(log.startedAtUtc))}</td>
-    <td className={ENTRY_CELL}><SyncBadge log={log} /></td>
-    <td className={`${ENTRY_CELL} text-right`}><EntryMenu log={log} onAction={onAction} providerName={providerName} /></td>
-  </tr>
-);
+  selected?: boolean;
+  onSelect?: () => void;
+}> = ({ log, onAction, onRename, providerName, selected = false, onSelect }) => {
+  // Counted rather than flagged, so each Rename opens the field afresh.
+  const [renaming, setRenaming] = useState(0);
+  const rename = log.adHoc && onRename && log.taskTitle ? onRename : undefined;
+  const tone = selected
+    ? 'bg-select outline outline-1 -outline-offset-1 outline-focus'
+    : log.fromInterruption
+    ? 'bg-accent-amber/5 hover:bg-accent-amber/10'
+    : 'hover:bg-dark-700/50';
+  return (
+    <tr
+      data-selected={selected || undefined}
+      onClick={onSelect ? e => { if (!(e.target as HTMLElement).closest(OWN_CLICK)) onSelect(); } : undefined}
+      className={`transition-colors ${onSelect ? 'cursor-pointer' : ''} ${tone}`}
+    >
+      <td className={`${ENTRY_CELL} font-mono font-bold text-text-primary whitespace-nowrap`}>
+        <span className="inline-flex items-center gap-1.5">
+          {log.fromInterruption && <span title="Started as an interruption" className="text-accent-amber"><span aria-hidden="true">⚡</span><span className="sr-only">Started as an interruption:</span></span>}
+          {log.taskKey ?? log.taskId}
+          {log.hasTaskPage && <TaskPageButton taskId={log.taskId} taskKey={log.taskKey ?? log.taskId} />}
+        </span>
+      </td>
+      <td className={`${ENTRY_CELL} text-text-primary`}>
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {rename && renaming > 0 && log.taskTitle ? (
+            <InlineRename
+              key={renaming}
+              title={log.taskTitle}
+              ownerId={log.taskId}
+              startEditing
+              onRename={rename}
+              onClose={() => setRenaming(0)}
+              className="text-text-primary"
+              inputClassName="bg-dark-800 border border-focus rounded px-2 py-0.5 text-white outline-none"
+            />
+          ) : (
+            log.comment || <span className="text-text-secondary">{log.taskTitle ?? ''}</span>
+          )}
+          {log.unsorted && <span className={TO_PLACE_BADGE} title="An interruption not placed on a task yet.">{StateWord.TO_PLACE}</span>}
+        </span>
+      </td>
+      <td className={`${ENTRY_CELL} font-mono text-text-primary font-bold whitespace-nowrap`}>{formatHoursAndMinutes(log.durationSeconds)}</td>
+      <td className={`${ENTRY_CELL} text-xs text-text-secondary font-mono`}>{formatHoursMinutes(new Date(log.startedAtUtc))}</td>
+      <td className={ENTRY_CELL}><SyncBadge log={log} /></td>
+      <td className={`${ENTRY_CELL} text-right`}>
+        <EntryMenu log={log} onAction={onAction} providerName={providerName} onRename={rename ? () => setRenaming(n => n + 1) : undefined} />
+      </td>
+    </tr>
+  );
+};

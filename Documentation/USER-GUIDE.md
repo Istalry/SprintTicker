@@ -704,8 +704,13 @@ it, as in a calendar:
   time dialog -- or **drag over it** to set its length.
 - **Click an entry** to select it: handles appear at its top and bottom;
   **drag one** to change its start or its end. **Drag the entry** to move
-  it to another hour or another day. Everything lands on a quarter of an
-  hour.
+  it to another hour or another day. A drag lands on five minutes of the
+  clock -- **hold Alt** for the minute -- and shows the new times above the
+  entry while you drag. An entry is never made shorter than one step.
+- **With the keyboard**, on the selected entry: **↑ ↓** move it by five
+  minutes, **← →** to another day, **Shift + ↑ ↓** move its end and
+  **Alt + ↑ ↓** its start. **Enter** saves, as does leaving it; **Escape**
+  drops the change.
 - **Click the selected entry again** for Correct, Split in two, Move and
   Delete; **Delete** on the keyboard deletes it, after asking. Escape lets
   go of it.
@@ -741,9 +746,16 @@ working hours -- from the stand-up to End my day, as set in **Settings, My
 workday** -- with each entry a block named by its task, ⚡ for time that began
 as an interruption, and lunch. What no entry covers is hatched, and the strip
 says how much: *6h 50m logged · 40m not timed in working hours*. A click on a
-hatched stretch opens Add time at its start and length; a click on a block
-corrects that entry. Nothing is guessed or logged from a gap -- it is only
-shown. Stretches under five minutes are not, on today the rest of the day is
+hatched stretch opens Add time at its start and length. Nothing is guessed or
+logged from a gap -- it is only shown.
+
+Its entries change as the calendar's do. **Click a block** to select it --
+its row in the table below is selected too, and a click on a row selects its
+block. **Drag the block** to move it along the day, or **drag a handle** at
+either end to change its start or end, on five minutes of the clock (the
+minute with **Alt** held). On the selected block, **← →** move it by five
+minutes, **Shift** with them its end and **Alt** its start; **Enter**
+saves. **Click it again** for Correct, Split in two, Move and Delete. Stretches under five minutes are not, on today the rest of the day is
 not missing yet, and a day off has no working hours, only its entries.
 
 ➕ **Add time you didn't time** with **+ Add time**, on any day here and on

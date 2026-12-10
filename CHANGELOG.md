@@ -4,6 +4,20 @@
 
 ### Changed
 
+- **History edits an entry the same way everywhere.** The day's strip now
+  works as the calendar does: a click selects an entry, with a handle at
+  each end, and selects its row in the table too; drag it or a handle to
+  change its times; click it again for Correct, Split in two, Move and
+  Delete. A click on a block used to open Correct at once.
+- **Finer handles.** A drag lands on five minutes of the clock instead of a
+  quarter of an hour, or on the minute with Alt held, and shows the new
+  times while you drag. The whole edge of a selected entry can be grabbed,
+  not just its small handle, and an entry can be made as short as one
+  step. On the selected entry the arrow keys move it, Shift + arrows its
+  end and Alt + arrows its start; Enter saves.
+- **Renaming your own work is in ⋯ (Rename…)** in History's table, not a
+  pencil on the note, which looked like a way to edit the entry.
+
 - **Each task of your own has its own key.** Those with no project all
   read MISC-1, so two different tasks were two MISC-1 rows in Today. They
   now read MISC-1, MISC-2, numbered after *Key for tasks of my own*

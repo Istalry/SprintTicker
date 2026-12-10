@@ -132,6 +132,75 @@ describe('WeekCalendar', () => {
     await waitFor(() => expect(bridge.api.updateWorklog).toHaveBeenCalledWith('w1', { startedAtUtc: at(16, 9), durationSeconds: 90 * 60, comment: 'Hammer' }));
   });
 
+  it('DragTheBottomHandle_WithAlt_EndsItOnTheMinute', async () => {
+    const { bridge } = await open();
+    fireEvent.click(block('PF-31'));
+    const handle = document.querySelector('[data-handle="end"]') as HTMLElement;
+
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 10, clientY: 200, altKey: true });
+    fireEvent.pointerUp(handle, { button: 0, pointerId: 1, clientX: 10, clientY: 200 + (7 * CALENDAR_HOUR_PX) / 60, altKey: true });
+
+    await waitFor(() => expect(bridge.api.updateWorklog).toHaveBeenCalledWith('w1', { startedAtUtc: at(16, 9), durationSeconds: 67 * 60, comment: 'Hammer' }));
+  });
+
+  it('DragABlock_ShowsItsNewTimes_UntilDropped', async () => {
+    await open();
+
+    fireEvent.pointerDown(block('PF-31'), { button: 0, pointerId: 1, clientX: 10, clientY: 100 });
+    fireEvent.pointerMove(block('PF-31'), { button: 0, pointerId: 1, clientX: 10, clientY: 100 + CALENDAR_HOUR_PX / 4 });
+
+    expect(screen.getByRole('status').textContent).toMatch(/0?9:15 – 10:15 · 1h/);
+    fireEvent.pointerUp(block('PF-31'), { button: 0, pointerId: 1, clientX: 10, clientY: 100 + CALENDAR_HOUR_PX / 4 });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('DragABlock_BackWhereItWas_SendsNothing', async () => {
+    const { bridge } = await open();
+
+    fireEvent.pointerDown(block('PF-31'), { button: 0, pointerId: 1, clientX: 10, clientY: 100 });
+    fireEvent.pointerMove(block('PF-31'), { button: 0, pointerId: 1, clientX: 10, clientY: 140 });
+    fireEvent.pointerUp(block('PF-31'), { button: 0, pointerId: 1, clientX: 10, clientY: 101 });
+
+    expect(bridge.api.updateWorklog).not.toHaveBeenCalled();
+  });
+
+  it('ADragWhoseReleaseClicksNothing_TheNextClickStillSelects', async () => {
+    await open();
+
+    fireEvent.pointerDown(block('PF-31'), { button: 0, pointerId: 1, clientX: 10, clientY: 100 });
+    fireEvent.pointerMove(block('PF-31'), { button: 0, pointerId: 1, clientX: 10, clientY: 140 });
+    fireEvent.pointerUp(block('PF-31'), { button: 0, pointerId: 1, clientX: 10, clientY: 101 });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fireEvent.click(block('PF-31'));
+
+    expect(block('PF-31').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('ArrowKeys_MoveTheSelected_AltItsStart_EnterSaves', async () => {
+    const { bridge } = await open();
+    fireEvent.click(block('PF-31'));
+
+    fireEvent.keyDown(block('PF-31'), { key: 'ArrowDown' });
+    fireEvent.keyDown(block('PF-31'), { key: 'ArrowDown' });
+    fireEvent.keyDown(block('PF-31'), { key: 'ArrowUp', altKey: true });
+    expect(bridge.api.updateWorklog).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(block('PF-31'), { key: 'Enter' });
+
+    await waitFor(() => expect(bridge.api.updateWorklog).toHaveBeenCalledWith('w1', { startedAtUtc: at(16, 9, 5), durationSeconds: 65 * 60, comment: 'Hammer' }));
+  });
+
+  it('ArrowRight_TheSameHoursTheNextDay_SavedOnLeavingIt', async () => {
+    const { bridge } = await open();
+    fireEvent.click(block('PF-31'));
+
+    fireEvent.keyDown(block('PF-31'), { key: 'ArrowRight' });
+    expect(screen.getByRole('status').textContent).toMatch(/0?9:00 – 10:00/);
+    fireEvent.blur(block('PF-31'));
+
+    await waitFor(() => expect(bridge.api.updateWorklog).toHaveBeenCalledWith('w1', { startedAtUtc: at(17, 9), durationSeconds: 3600, comment: 'Hammer' }));
+  });
+
   it('ClosedWeek_AGestureAsksFirst', async () => {
     const { bridge } = await open([PF], { getLastWeekClosed: vi.fn().mockResolvedValue(MONDAY) });
 

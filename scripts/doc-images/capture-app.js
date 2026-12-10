@@ -592,21 +592,48 @@ async function captureWithBar(page, framesDir, profile) {
 }
 
 /**
- * The session log with the correction dialog open on its first worklog: the
- * panel's first picture stops above the log, where the badges and the pencil
- * are. Cancelled afterwards, so nothing is corrected.
+ * Selects the day strip's first entry, scrolled into view (2.1: a click on
+ * a block selects it, with its handles, rather than opening Correct).
+ * Answers the block's centre on screen.
+ */
+async function selectFirstBlock(page) {
+  const centre = await page.eval(`(() => {
+    const block = document.querySelector('[data-track] button[aria-pressed]');
+    if (!block) return null;
+    block.closest('.space-y-2').scrollIntoView({ block: 'center' });
+    block.click();
+    const box = block.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  })()`);
+  if (!centre) throw new Error('no entry on the day strip in History');
+  await sleep(300);
+  return centre;
+}
+
+/**
+ * The session log with the correction dialog open on its first worklog:
+ * selected on the strip, then Correct… from its menu. Cancelled
+ * afterwards, so nothing is corrected.
  */
 async function shootCorrection(page, name = 'app-history-edit') {
-  const opened = await page.eval(`(() => {
-    const pencil = document.querySelector('button[aria-label^="Correct "]');
-    if (!pencil) return false;
-    pencil.closest('.space-y-2').scrollIntoView({ block: 'center' });
-    pencil.click();
-    return true;
-  })()`);
-  if (!opened) throw new Error('no worklog to correct in History');
+  await selectFirstBlock(page);
+  await page.eval(`document.querySelector('[data-track] button[aria-pressed="true"]').click()`);
+  await sleep(300);
+  await page.press('Correct…');
   await page.shot(name);
   await page.click('Cancel');
+}
+
+/** A real drag on screen, held while `during` runs, then dropped back where it began. */
+async function dragAndHold(page, from, by, during) {
+  const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await mouse('mousePressed', from.x, from.y);
+  for (let i = 1; i <= 4; i++) await mouse('mouseMoved', from.x + (by.x * i) / 4, from.y + (by.y * i) / 4);
+  await sleep(200);
+  await during();
+  await mouse('mouseMoved', from.x, from.y);
+  await mouse('mouseReleased', from.x, from.y);
+  await sleep(300);
 }
 
 // --- every screen (--screens) ---------------------------------------------
@@ -708,6 +735,12 @@ async function captureEveryScreen(page, profile) {
     await place('History');
     await page.shot('s15-history-day');
   });
+  await step('history selected', async () => {
+    const centre = await selectFirstBlock(page);
+    await page.shot('s15b-history-selected');
+    await dragAndHold(page, centre, { x: 60, y: 0 }, () => page.shot('s15c-history-dragging'));
+    await page.key('Escape');
+  });
   await step('history correction', () => shootCorrection(page, 's16-history-correct'));
   await step('add time', async () => {
     await page.press('Add time');
@@ -717,6 +750,22 @@ async function captureEveryScreen(page, profile) {
   await step('history week', async () => {
     await page.press('Week');
     await page.shot('s18-history-week');
+  });
+  await step('history calendar', async () => {
+    await page.press('Calendar');
+    const centre = await page.eval(`(() => {
+      const block = document.querySelector('[data-day] button[aria-pressed]');
+      if (!block) return null;
+      block.scrollIntoView({ block: 'center' });
+      block.click();
+      const box = block.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    })()`);
+    if (!centre) throw new Error('no entry on the calendar');
+    await page.shot('s18b-history-calendar-selected');
+    await dragAndHold(page, centre, { x: 0, y: 30 }, () => page.shot('s18c-history-calendar-dragging'));
+    await page.key('Escape');
+    await page.press('Week');
   });
   await step('check my week', async () => {
     await page.press('Check my week');

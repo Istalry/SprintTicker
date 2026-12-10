@@ -9,8 +9,16 @@ import type { WorklogCorrectionDTO } from './worklog-correction';
  * change itself goes through the commands the rows use.
  */
 
-/** Every gesture lands on a quarter of an hour, as Google Calendar's does. */
-export const CALENDAR_SNAP_MINUTES = 15;
+/**
+ * A dragged edge lands on five minutes of the clock (2.1, the user's
+ * choice, 2026-12-10): a quarter was too coarse to put right what the timer
+ * got wrong by a few minutes. The shortest entry a gesture makes is one step.
+ */
+export const CALENDAR_SNAP_MINUTES = 5;
+/** With Alt held, a drag lands on the minute. */
+export const CALENDAR_FINE_SNAP_MINUTES = 1;
+/** A click on an empty slot starts at the quarter it falls in, as Google Calendar's does. */
+export const CALENDAR_CLICK_SNAP_MINUTES = 15;
 /** What a click on an empty slot proposes, before the user drags a length. */
 export const CALENDAR_CLICK_MINUTES = 30;
 /** The hours shown when the schedule says none and nothing is logged outside them. */
@@ -18,9 +26,26 @@ export const CALENDAR_DEFAULT_HOURS = { start: 8, end: 19 } as const;
 
 const MINUTE_MS = 60_000;
 
-/** `minutes` to the nearest quarter of an hour. */
-export function snapMinutes(minutes: number): number {
-  return Math.round(minutes / CALENDAR_SNAP_MINUTES) * CALENDAR_SNAP_MINUTES;
+/** `minutes` to the nearest `step`. */
+export function snapMinutes(minutes: number, step: number = CALENDAR_SNAP_MINUTES): number {
+  if (!(step > 0)) throw new ArgumentException('step must be more than 0', 'step');
+  return Math.round(minutes / step) * step;
+}
+
+/**
+ * A moment to the nearest `step` minutes of the clock. Epoch time is enough:
+ * every UTC offset in use is a whole multiple of 15 minutes, so a multiple of
+ * 1, 5 or 15 minutes since the epoch is one on the local clock too.
+ */
+function snapToClock(ms: number, step: number): number {
+  const stepMs = step * MINUTE_MS;
+  return Math.round(ms / stepMs) * stepMs;
+}
+
+/** The next mark of `step` minutes on the clock strictly after `ms`, or before it. */
+function nextMark(ms: number, step: number, direction: 1 | -1): number {
+  const stepMs = step * MINUTE_MS;
+  return direction > 0 ? (Math.floor(ms / stepMs) + 1) * stepMs : (Math.ceil(ms / stepMs) - 1) * stepMs;
 }
 
 /**
@@ -89,32 +114,92 @@ export function placeDay<T extends TimedEntry>(entries: readonly T[], minSeconds
   return placed;
 }
 
-/**
- * The entry moved by `minutes`, snapped, and by `days`: the same length and
- * note at another time, as a drag puts it.
- */
-export function movedEntry(entry: TimedEntry & { comment: string }, minutes: number, days: number): WorklogCorrectionDTO {
-  const start = new Date(Date.parse(entry.startedAtUtc) + snapMinutes(minutes) * MINUTE_MS);
-  // By calendar day, so a move across a change of clock keeps its hour.
+/** Anything with a start, a length and a note: an entry, or a correction already made to one. */
+type Correctable = Pick<TimedEntry, 'startedAtUtc' | 'durationSeconds'> & { comment: string };
+
+/** What a gesture changes: the whole entry, or one of its edges. */
+export type EntryGesture = 'move' | 'start' | 'end';
+
+/** The entry as a correction that changes nothing: where a gesture starts from. */
+export function asCorrection(entry: Correctable): WorklogCorrectionDTO {
+  return { startedAtUtc: entry.startedAtUtc, durationSeconds: entry.durationSeconds, comment: entry.comment };
+}
+
+/** True when a correction would leave the entry as it is, so nothing is sent. */
+export function changesNothing(entry: Correctable, correction: WorklogCorrectionDTO): boolean {
+  return Date.parse(entry.startedAtUtc) === Date.parse(correction.startedAtUtc)
+    && entry.durationSeconds === correction.durationSeconds
+    && entry.comment === correction.comment;
+}
+
+/** The entry `days` calendar days later, at the same hour -- also across a change of clock. */
+export function onAnotherDay(entry: Correctable, days: number): WorklogCorrectionDTO {
+  const start = new Date(entry.startedAtUtc);
   start.setDate(start.getDate() + days);
-  return { startedAtUtc: start.toISOString(), durationSeconds: entry.durationSeconds, comment: entry.comment };
+  return { ...asCorrection(entry), startedAtUtc: start.toISOString() };
+}
+
+/** Calendar days from one moment's local day to another's: the columns a move crossed. */
+export function daysApart(fromIso: string, toIso: string): number {
+  const dayOf = (iso: string) => {
+    const d = new Date(iso);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  };
+  return Math.round((dayOf(toIso) - dayOf(fromIso)) / (24 * 60 * MINUTE_MS));
 }
 
 /**
- * The entry with its `edge` dragged by `minutes`: the top moves the start
- * and keeps the end, the bottom moves the end. Never shorter than a
- * quarter of an hour, and the edge left alone stays to the second.
+ * The entry moved by `minutes` and by `days`: the same length and note at
+ * another time, its start on the nearest `step` of the clock, as a drag
+ * puts it.
  */
-export function resizedEntry(entry: TimedEntry & { comment: string }, edge: 'start' | 'end', minutes: number): WorklogCorrectionDTO {
+export function movedEntry(entry: Correctable, minutes: number, days: number, step: number = CALENDAR_SNAP_MINUTES): WorklogCorrectionDTO {
+  const start = snapToClock(Date.parse(entry.startedAtUtc) + minutes * MINUTE_MS, step);
+  return onAnotherDay({ ...entry, startedAtUtc: new Date(start).toISOString() }, days);
+}
+
+/**
+ * The entry with its `edge` dragged by `minutes`, onto the nearest `step`
+ * of the clock: the top moves the start and keeps the end, the bottom moves
+ * the end. Never shorter than one step, and the edge left alone stays to
+ * the second.
+ */
+export function resizedEntry(entry: Correctable, edge: 'start' | 'end', minutes: number, step: number = CALENDAR_SNAP_MINUTES): WorklogCorrectionDTO {
   const startMs = Date.parse(entry.startedAtUtc);
   const endMs = startMs + entry.durationSeconds * 1000;
-  const shortest = CALENDAR_SNAP_MINUTES * MINUTE_MS;
+  return edged(entry, edge, snapToClock((edge === 'start' ? startMs : endMs) + minutes * MINUTE_MS, step), step);
+}
+
+/** The entry with `edge` at `atMs`, kept at least `step` minutes long. */
+function edged(entry: Correctable, edge: 'start' | 'end', atMs: number, step: number): WorklogCorrectionDTO {
+  const startMs = Date.parse(entry.startedAtUtc);
+  const endMs = startMs + entry.durationSeconds * 1000;
+  const shortest = step * MINUTE_MS;
   if (edge === 'start') {
-    const newStart = Math.min(startMs + snapMinutes(minutes) * MINUTE_MS, endMs - shortest);
+    const newStart = Math.min(atMs, endMs - shortest);
     return { startedAtUtc: new Date(newStart).toISOString(), durationSeconds: Math.round((endMs - newStart) / 1000), comment: entry.comment };
   }
-  const newEnd = Math.max(endMs + snapMinutes(minutes) * MINUTE_MS, startMs + shortest);
+  const newEnd = Math.max(atMs, startMs + shortest);
   return { startedAtUtc: entry.startedAtUtc, durationSeconds: Math.round((newEnd - startMs) / 1000), comment: entry.comment };
+}
+
+/** What a drag of `gesture` by `minutes` (and `days`, for a move) writes. */
+export function draggedEntry(entry: Correctable, gesture: EntryGesture, minutes: number, days = 0, step: number = CALENDAR_SNAP_MINUTES): WorklogCorrectionDTO {
+  return gesture === 'move' ? movedEntry(entry, minutes, days, step) : resizedEntry(entry, gesture, minutes, step);
+}
+
+/**
+ * One arrow key on a selected entry: the moved edge -- or the start, for a
+ * move -- goes to the next mark of `step` minutes on the clock that way. A
+ * step from 10:03 lands on 10:05, not 10:08, so the keys reach round times.
+ */
+export function nudgedEntry(entry: Correctable, gesture: EntryGesture, direction: 1 | -1, step: number = CALENDAR_SNAP_MINUTES): WorklogCorrectionDTO {
+  const startMs = Date.parse(entry.startedAtUtc);
+  if (gesture === 'move') {
+    return { ...asCorrection(entry), startedAtUtc: new Date(nextMark(startMs, step, direction)).toISOString() };
+  }
+  const edgeMs = gesture === 'start' ? startMs : startMs + entry.durationSeconds * 1000;
+  return edged(entry, gesture, nextMark(edgeMs, step, direction), step);
 }
 
 /** The two fixes an overlap offers: the first ends where the second starts, or the second starts where the first ends. */

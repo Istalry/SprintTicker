@@ -197,7 +197,7 @@ describe("History's timeline", () => {
 
     expect(strip.textContent).toMatch(/6h 50m logged · 40m not timed in working hours/);
     expect(within(strip).getAllByRole('button', { name: /not timed: add time$/ })).toHaveLength(2);
-    expect(within(strip).getByRole('button', { name: /^Correct PF-31/ }).textContent).toBe('⚡ PF-31');
+    expect(within(strip).getByRole('button', { name: /^PF-31 / }).textContent).toBe('⚡ PF-31');
     expect(within(strip).getByTitle('Lunch')).toBeTruthy();
   });
 
@@ -212,12 +212,110 @@ describe("History's timeline", () => {
     expect(within(dialog).getByRole('button', { name: 'Add 10m' })).toBeTruthy();
   });
 
-  it('Timeline_ABlockClicked_OpensCorrect', async () => {
+  const stripBlock = (key: string) => within(screen.getByRole('group', { name: 'The day as a timeline' })).getByRole('button', { name: new RegExp(`^${key} `) });
+  const rowOf = (key: string) => screen.getByRole('button', { name: new RegExp(`^More for ${key} `) }).closest('tr') as HTMLElement;
+  /** The strip as wide as its day in minutes, 09:00 to 17:30: a pixel is a minute. jsdom lays nothing out. */
+  const minutePerPixel = () => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const width = this.hasAttribute('data-track') ? 510 : 0;
+    return { x: 0, y: 0, left: 0, top: 0, width, height: 40, right: width, bottom: 40, toJSON: () => ({}) } as DOMRect;
+  });
+
+  it('Timeline_ABlockClicked_SelectsIt_AndItsRow_AgainOpensItsActions', async () => {
     await historyOnYesterday(MOCKUP_DAY, { getScheduleSettings: vi.fn().mockResolvedValue(EVERY_DAY) });
 
-    fireEvent.click(screen.getByRole('button', { name: /^Correct MG-12, / }));
+    fireEvent.click(stripBlock('MG-12'));
+
+    expect(stripBlock('MG-12').getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelectorAll('[data-handle]')).toHaveLength(2);
+    expect(rowOf('MG-12').hasAttribute('data-selected')).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(stripBlock('MG-12'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Correct…' }));
 
     expect(screen.getByRole('dialog', { name: 'Correct an entry' })).toBeTruthy();
+  });
+
+  it('Timeline_ARowClicked_SelectsItsBlock', async () => {
+    await historyOnYesterday(MOCKUP_DAY, { getScheduleSettings: vi.fn().mockResolvedValue(EVERY_DAY) });
+
+    fireEvent.click(rowOf('PF-31').querySelector('td')!);
+
+    expect(stripBlock('PF-31').getAttribute('aria-pressed')).toBe('true');
+    expect(stripBlock('MG-12').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('Timeline_DragABlock_MovesIt_OnTheClocksFive', async () => {
+    const bridge = await historyOnYesterday(MOCKUP_DAY, { getScheduleSettings: vi.fn().mockResolvedValue(EVERY_DAY) });
+    const layout = minutePerPixel();
+    try {
+      fireEvent.pointerDown(stripBlock('MG-12'), { button: 0, pointerId: 1, clientX: 100, clientY: 10 });
+      fireEvent.pointerMove(stripBlock('MG-12'), { button: 0, pointerId: 1, clientX: 112, clientY: 10 });
+      expect(screen.getByRole('status').textContent).toMatch(/0?9:40 – 12:30 · 2h 50m/);
+      fireEvent.pointerUp(stripBlock('MG-12'), { button: 0, pointerId: 1, clientX: 112, clientY: 10 });
+
+      await waitFor(() => expect(bridge.api.updateWorklog).toHaveBeenCalledWith('w1', { startedAtUtc: yesterdayAt(9, 40), durationSeconds: 170 * 60, comment: 'Note w1' }));
+    } finally {
+      layout.mockRestore();
+    }
+  });
+
+  it('Timeline_DragTheEndHandle_WithAlt_EndsItOnTheMinute', async () => {
+    const bridge = await historyOnYesterday(MOCKUP_DAY, { getScheduleSettings: vi.fn().mockResolvedValue(EVERY_DAY) });
+    fireEvent.click(stripBlock('MG-12'));
+    const layout = minutePerPixel();
+    try {
+      const handle = document.querySelector('[data-handle="end"]') as HTMLElement;
+      fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 200, clientY: 10, altKey: true });
+      fireEvent.pointerUp(handle, { button: 0, pointerId: 1, clientX: 207, clientY: 10, altKey: true });
+
+      await waitFor(() => expect(bridge.api.updateWorklog).toHaveBeenCalledWith('w1', { startedAtUtc: yesterdayAt(9, 30), durationSeconds: 177 * 60, comment: 'Note w1' }));
+    } finally {
+      layout.mockRestore();
+    }
+  });
+
+  it('Timeline_ArrowKeys_MoveTheSelected_OnlyEnterSaves', async () => {
+    const bridge = await historyOnYesterday(MOCKUP_DAY, { getScheduleSettings: vi.fn().mockResolvedValue(EVERY_DAY) });
+    fireEvent.click(stripBlock('MG-12'));
+
+    fireEvent.keyDown(stripBlock('MG-12'), { key: 'ArrowRight' });
+    fireEvent.keyDown(stripBlock('MG-12'), { key: 'ArrowRight', shiftKey: true });
+    expect(bridge.api.updateWorklog).not.toHaveBeenCalled();
+    expect(screen.getByRole('status').textContent).toMatch(/0?9:35 – 12:30 · 2h 55m/);
+
+    fireEvent.keyDown(stripBlock('MG-12'), { key: 'Enter' });
+
+    await waitFor(() => expect(bridge.api.updateWorklog).toHaveBeenCalledWith('w1', { startedAtUtc: yesterdayAt(9, 35), durationSeconds: 175 * 60, comment: 'Note w1' }));
+    expect(bridge.api.updateWorklog).toHaveBeenCalledTimes(1);
+  });
+
+  it('Timeline_Escape_DropsTheArrowsChange', async () => {
+    const bridge = await historyOnYesterday(MOCKUP_DAY, { getScheduleSettings: vi.fn().mockResolvedValue(EVERY_DAY) });
+    fireEvent.click(stripBlock('MG-12'));
+
+    fireEvent.keyDown(stripBlock('MG-12'), { key: 'ArrowLeft' });
+    fireEvent.keyDown(stripBlock('MG-12'), { key: 'Escape' });
+    fireEvent.blur(stripBlock('MG-12'));
+
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(stripBlock('MG-12').getAttribute('aria-pressed')).toBe('true');
+    expect(bridge.api.updateWorklog).not.toHaveBeenCalled();
+  });
+
+  it('Rename_OwnWork_FromItsMenu_NoPencilOnTheNote', async () => {
+    const own = entry('w5', 'ADHOC-1', 9, 30, 60, { adHoc: true, taskTitle: 'Call with Marc', comment: 'Call with Marc' });
+    const bridge = await historyOnYesterday([own], { renameAdHocTask: vi.fn().mockResolvedValue(undefined) });
+
+    expect(screen.queryByRole('button', { name: /^Rename / })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^More for ADHOC-1 / }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+    const field = screen.getByRole('textbox', { name: 'Name this work' });
+    fireEvent.change(field, { target: { value: 'Call with Rin' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+
+    await waitFor(() => expect(bridge.api.renameAdHocTask).toHaveBeenCalledWith('t-ADHOC-1', 'Call with Rin'));
+    expect(screen.queryByRole('textbox', { name: 'Name this work' })).toBeNull();
   });
 
   it('Timeline_ADayOff_OnlyTheEntries_NothingUntracked', async () => {

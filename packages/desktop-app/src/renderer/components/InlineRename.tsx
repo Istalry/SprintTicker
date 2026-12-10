@@ -20,6 +20,8 @@ interface InlineRenameProps {
    * mounts, so the caller asks again by changing the component's key.
    */
   startEditing?: boolean;
+  /** Told when the field closes, saved or not: a caller that opened it from a menu shows its text again. */
+  onClose?: () => void;
 }
 
 /**
@@ -29,13 +31,14 @@ interface InlineRenameProps {
  * Enter or leaving the field saves, Escape keeps the name, and an unchanged
  * or empty name saves nothing.
  */
-export const InlineRename: React.FC<InlineRenameProps> = ({ title, ownerId, onRename, className, inputClassName, startEditing = false }) => {
+export const InlineRename: React.FC<InlineRenameProps> = ({ title, ownerId, onRename, className, inputClassName, startEditing = false, onClose }) => {
   const [editing, setEditing] = useState<{ ownerId: string; text: string } | null>(() => (startEditing ? { ownerId, text: title } : null));
   const open = editing && editing.ownerId === ownerId ? editing : null;
 
   const save = () => {
     if (!open) return;
     setEditing(null);
+    onClose?.();
     const name = open.text.trim();
     if (!name || name === title) return;
     onRename(name).catch(err => console.warn('[InlineRename] Renaming failed:', err));
@@ -52,7 +55,10 @@ export const InlineRename: React.FC<InlineRenameProps> = ({ title, ownerId, onRe
         onChange={e => setEditing({ ownerId, text: e.target.value })}
         onKeyDown={e => {
           if (e.key === 'Enter') save();
-          if (e.key === 'Escape') setEditing(null);
+          if (e.key === 'Escape') {
+            setEditing(null);
+            onClose?.();
+          }
           // The task picker and the dialogs listen on the window.
           e.stopPropagation();
         }}

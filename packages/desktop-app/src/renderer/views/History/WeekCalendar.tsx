@@ -1,33 +1,30 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScheduleSettingsDTO, WorklogDTO } from '../../../shared/dtos';
 import { addLocalDays, localDateKey } from '../../../shared/local-date';
 import {
   CALENDAR_CLICK_MINUTES,
-  CALENDAR_SNAP_MINUTES,
+  CALENDAR_CLICK_SNAP_MINUTES,
   calendarHours,
-  movedEntry,
+  daysApart,
+  draggedEntry,
+  onAnotherDay,
   overlapFixes,
   placeDay,
-  resizedEntry,
   snapMinutes
 } from '../../../shared/calendar';
 import { dayGaps, Span, spanOf, workingWindow } from '../../../shared/day-gaps';
 import { findOverlaps, TimedEntry } from '../../../shared/overlap';
-import { closedWeekWarning, isInClosedWeek } from '../../../shared/closed-week';
-import { checkWorklogCorrection, WorklogCorrectionDTO } from '../../../shared/worklog-correction';
+import type { WorklogCorrectionDTO } from '../../../shared/worklog-correction';
 import { EntryAction, useEntryActions } from '../../components/EntryActions';
+import { EntryBlock } from '../../components/EntryBlock';
 import { AddTimeStart, toLocalInput } from '../../components/AddTimeDialog';
-import { ConfirmDialog } from '../../components/ConfirmPanel';
-import { SPLIT_MIN_SECONDS } from '../../components/SplitWorklogDialog';
-import { formatHoursAndMinutes, formatHoursMinutes, formatWeekday, ipcErrorMessage } from '../../utils/formatters';
+import { formatHoursAndMinutes, formatHoursMinutes, formatWeekday } from '../../utils/formatters';
 import { useProviderCapabilities } from '../../hooks/useProviderCapabilities';
-import { useMenu } from '../../hooks/useMenu';
+import { describeTimes, PointerDrag, stepOf, useEntryCorrection, useEntryNudge, usePointerDrag } from '../../hooks/useEntryEditing';
 
 /** One hour of the grid, in pixels: a quarter is 12, which a pointer can hit. */
 export const CALENDAR_HOUR_PX = 48;
 const MINUTE_PX = CALENDAR_HOUR_PX / 60;
-/** A pointer that moved less than this clicked; more, it drags. */
-const DRAG_THRESHOLD_PX = 4;
 /** The shortest block drawn, so a two-minute entry can still be hit. */
 const BLOCK_MIN_PX = 14;
 /** That height as time: what a block takes up, so blocks are placed side by side by it. */
@@ -45,24 +42,8 @@ interface WeekRead {
   readAtMs: number;
 }
 
-/** What the pointer is doing: drawing a new entry, or moving or resizing one. */
-interface Drag {
-  kind: 'new' | 'move' | 'start' | 'end';
-  dayIndex: number;
-  log?: WorklogDTO;
-  fromX: number;
-  fromY: number;
-  dx: number;
-  dy: number;
-  /** The width of a day's column when the drag began, to tell how many days it crossed. */
-  columnWidth: number;
-  /** Where the column's top was on screen, for the slot being drawn. */
-  columnTop: number;
-  moved: boolean;
-}
-
-/** The clock, read when a gesture lands -- never during render. */
-const nowMs = (): number => Date.now();
+/** How many days a move crossed: the columns its pointer went over. */
+const daysOf = (drag: PointerDrag): number => (drag.kind === 'move' && drag.box.width > 0 ? Math.round(drag.dx / drag.box.width) : 0);
 
 const dateOf = (key: string) => {
   const [y, m, d] = key.split('-').map(Number);
@@ -86,12 +67,11 @@ function workingHours(schedule: ScheduleSettingsDTO | null, dayKeys: readonly st
  * History's calendar (LOCAL-WORK-AND-CALENDAR.md §5, T3): the week as
  * columns and its entries as blocks over the hours, made to change as a
  * calendar is. A click on an empty slot adds an entry there -- dragging
- * sets its length; a click on a block selects it, with handles at its top
- * and bottom; dragging a block moves it to another hour or day; a click on
- * the selected block opens Correct, Split in two, Move and Delete, and the
- * Delete key deletes it. Each goes through the commands the rows use, with
- * their Undo, and asks first in a closed week as they do. The week's
- * overlaps are listed under it, each with its fixes.
+ * sets its length. The entries are `EntryBlock`s, edited as the day's
+ * strip edits them (2.1): select, drag, handles, arrow keys, the row's
+ * actions. Each goes through the commands the rows use, with their Undo,
+ * and asks first in a closed week as they do. The week's overlaps are
+ * listed under it, each with its fixes.
  */
 export const WeekCalendar: React.FC<{
   monday: string;
@@ -102,15 +82,13 @@ export const WeekCalendar: React.FC<{
   const [read, setRead] = useState<WeekRead | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const [asking, setAsking] = useState<{ log: WorklogDTO; correction: WorklogCorrectionDTO } | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [lastWeekClosed, setLastWeekClosed] = useState<string | null>(null);
-  // A drag ends in a click on the same block; that click is the drag's, not a selection.
-  const dragged = useRef(false);
   const { providerName } = useProviderCapabilities();
   const entries = read?.entries ?? [];
   const actions = useEntryActions(entries, onChanged);
+  const correction = useEntryCorrection(onChanged);
+  const nudges = useEntryNudge(correction.apply);
+  const pointer = usePointerDrag('[data-day]');
+  const drag = pointer.drag;
   const sunday = addLocalDays(monday, 6);
 
   useEffect(() => {
@@ -121,13 +99,11 @@ export const WeekCalendar: React.FC<{
     Promise.all([
       api?.getWorklogsRange ? api.getWorklogsRange(monday, sunday) : Promise.resolve([]),
       api?.getScheduleSettings ? api.getScheduleSettings().catch(() => null) : Promise.resolve(null),
-      thisWeek && api?.getCurrentSession ? api.getCurrentSession().catch(() => null) : Promise.resolve(null),
-      api?.getLastWeekClosed ? api.getLastWeekClosed().catch(() => null) : Promise.resolve(null)
+      thisWeek && api?.getCurrentSession ? api.getCurrentSession().catch(() => null) : Promise.resolve(null)
     ]).then(
-      ([logs, schedule, session, closed]) => {
+      ([logs, schedule, session]) => {
         if (!current) return;
         const readAtMs = Date.now();
-        setLastWeekClosed(closed);
         setRead({
           monday,
           entries: logs,
@@ -161,69 +137,29 @@ export const WeekCalendar: React.FC<{
   /** Minutes since the grid's first hour, of a moment on `dayKey`. */
   const minuteOf = (ms: number, dayKey: string) => (ms - dateOf(dayKey).getTime()) / 60_000 - hours.start * 60;
 
-  /** Saves a gesture's correction -- after asking, when it touches a closed week. */
-  const apply = (log: WorklogDTO, correction: WorklogCorrectionDTO) => {
-    const refusal = checkWorklogCorrection(correction, nowMs());
-    if (refusal) {
-      setProblem(refusal);
-      return;
-    }
-    if (isInClosedWeek(log.startedAtUtc, lastWeekClosed) || isInClosedWeek(correction.startedAtUtc, lastWeekClosed)) {
-      setAsking({ log, correction });
-      return;
-    }
-    save(log, correction);
-  };
-  const save = (log: WorklogDTO, correction: WorklogCorrectionDTO) => {
-    setProblem(null);
-    window.electronAPI.updateWorklog(log.id, correction).then(onChanged, err => setProblem(ipcErrorMessage(err)));
-  };
-
   const run = (log: WorklogDTO, action: EntryAction) => {
     setMenuFor(null);
     actions.run(log, action);
   };
+  const apply = correction.apply;
 
-  const beginDrag = (e: React.PointerEvent<HTMLElement>, kind: Drag['kind'], dayIndex: number, log?: WorklogDTO) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    dragged.current = false;
-    const column = (e.currentTarget.closest('[data-day]') as HTMLElement | null)?.getBoundingClientRect();
-    setDrag({ kind, dayIndex, log, fromX: e.clientX, fromY: e.clientY, dx: 0, dy: 0, columnWidth: column?.width ?? 0, columnTop: column?.top ?? 0, moved: false });
-  };
-  const moveDrag = (e: React.PointerEvent<HTMLElement>) => {
-    if (!drag) return;
-    const dx = e.clientX - drag.fromX;
-    const dy = e.clientY - drag.fromY;
-    setDrag({ ...drag, dx, dy, moved: drag.moved || Math.abs(dx) > DRAG_THRESHOLD_PX || Math.abs(dy) > DRAG_THRESHOLD_PX });
-  };
   const endDrag = (e: React.PointerEvent<HTMLElement>) => {
-    if (!drag) return;
-    const columnTop = drag.columnTop;
-    const dx = e.clientX - drag.fromX;
-    const dy = e.clientY - drag.fromY;
-    const moved = drag.moved || Math.abs(dx) > DRAG_THRESHOLD_PX || Math.abs(dy) > DRAG_THRESHOLD_PX;
-    setDrag(null);
-    if (drag.kind === 'new') {
-      const top = Math.min(drag.fromY, e.clientY) - columnTop;
-      const bottom = Math.max(drag.fromY, e.clientY) - columnTop;
-      const startMinute = hours.start * 60 + snapMinutes(top / MINUTE_PX - (moved ? 0 : CALENDAR_SNAP_MINUTES / 2));
-      const minutes = moved ? Math.max(snapMinutes((bottom - top) / MINUTE_PX), CALENDAR_SNAP_MINUTES) : CALENDAR_CLICK_MINUTES;
-      const start = dateOf(dayKeys[drag.dayIndex]);
-      start.setMinutes(startMinute);
-      onAdd({ dateKey: dayKeys[drag.dayIndex], start: toLocalInput(start), durationSeconds: minutes * 60 });
+    const final = pointer.end(e);
+    if (!final) return;
+    const step = stepOf(final);
+    if (final.kind === 'new') {
+      const top = (Math.min(final.fromY, e.clientY) - final.box.top) / MINUTE_PX;
+      const bottom = (Math.max(final.fromY, e.clientY) - final.box.top) / MINUTE_PX;
+      // A click starts at the quarter it falls in; a drag, at the step under the pointer.
+      const startMinute = final.moved ? snapMinutes(top, step) : snapMinutes(top - CALENDAR_CLICK_SNAP_MINUTES / 2, CALENDAR_CLICK_SNAP_MINUTES);
+      const minutes = final.moved ? Math.max(snapMinutes(bottom, step) - startMinute, step) : CALENDAR_CLICK_MINUTES;
+      const start = dateOf(dayKeys[final.index]);
+      start.setMinutes(hours.start * 60 + startMinute);
+      onAdd({ dateKey: dayKeys[final.index], start: toLocalInput(start), durationSeconds: minutes * 60 });
       return;
     }
-    if (!moved || !drag.log) return;
-    dragged.current = true;
-    const minutes = dy / MINUTE_PX;
-    if (drag.kind === 'move') {
-      const days = drag.columnWidth > 0 ? Math.round(dx / drag.columnWidth) : 0;
-      apply(drag.log, movedEntry(drag.log, minutes, days));
-    } else {
-      apply(drag.log, resizedEntry(drag.log, drag.kind, minutes));
-    }
+    if (!final.moved || !final.log) return;
+    apply(final.log, draggedEntry(final.log, final.kind, final.dy / MINUTE_PX, daysOf(final), step));
   };
 
   // The week's overlaps, a day at a time: an entry overlaps only its own day's.
@@ -236,6 +172,7 @@ export const WeekCalendar: React.FC<{
       aria-label="The week as a calendar"
       className="bg-dark-800 border border-border-dark rounded-xl p-6 space-y-3 select-none"
       onKeyDown={e => {
+        if (e.key === 'Escape' && pointer.cancel()) return;
         if (e.key === 'Escape' && (selected || menuFor)) {
           setSelected(null);
           setMenuFor(null);
@@ -244,7 +181,7 @@ export const WeekCalendar: React.FC<{
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-text-secondary">
-          Click an empty slot to add time, or drag over it for its length. Click an entry to select it, drag it to move it, drag its edges to change its times; click it again for Correct, Split, Move and Delete.
+          Click an empty slot to add time, or drag over it for its length. Click an entry to select it; drag it to move it, or drag its edges to change its times, in steps of 5 minutes, or 1 with Alt held. Click it again for Correct, Split, Move and Delete.
         </p>
         <button
           type="button"
@@ -254,7 +191,7 @@ export const WeekCalendar: React.FC<{
           + Add time
         </button>
       </div>
-      {problem && <p role="alert" className="text-xs text-accent-red">Not changed: {problem}</p>}
+      {correction.problem && <p role="alert" className="text-xs text-accent-red">Not changed: {correction.problem}</p>}
       {actions.moveError && <p role="alert" className="text-xs text-accent-red">Not moved: {actions.moveError}</p>}
 
       <div className="overflow-x-auto">
@@ -305,9 +242,9 @@ export const WeekCalendar: React.FC<{
                   onPointerDown={e => {
                     setSelected(null);
                     setMenuFor(null);
-                    beginDrag(e, 'new', dayIndex);
+                    pointer.begin(e, 'new', dayIndex);
                   }}
-                  onPointerMove={moveDrag}
+                  onPointerMove={pointer.move}
                   onPointerUp={endDrag}
                 >
                   {Array.from({ length: hours.end - hours.start }, (_, i) => (
@@ -322,11 +259,11 @@ export const WeekCalendar: React.FC<{
                       style={at(gap)}
                     />
                   ))}
-                  {drag?.kind === 'new' && drag.dayIndex === dayIndex && drag.moved && (
+                  {drag?.kind === 'new' && drag.index === dayIndex && drag.moved && (
                     <div
                       aria-hidden="true"
                       className="absolute inset-x-1 rounded bg-accent-green/20 border border-accent-green pointer-events-none"
-                      style={{ top: Math.min(drag.fromY, drag.fromY + drag.dy) - drag.columnTop, height: Math.abs(drag.dy) }}
+                      style={{ top: Math.min(drag.fromY, drag.fromY + drag.dy) - drag.box.top, height: Math.abs(drag.dy) }}
                     />
                   )}
                   {placeDay<WorklogDTO | (TimedEntry & { runningLabel: string })>(
@@ -357,48 +294,64 @@ export const WeekCalendar: React.FC<{
                     }
                     const log = entry as WorklogDTO;
                     const span = spanOf(log);
-                    const place = at(span);
-                    const isDragged = drag && drag.log?.id === log.id && drag.moved;
-                    const shift = isDragged && drag
-                      ? drag.kind === 'move'
-                        ? { top: place.top + snapMinutes(drag.dy / MINUTE_PX) * MINUTE_PX, height: place.height }
-                        : drag.kind === 'start'
-                        ? { top: place.top + snapMinutes(drag.dy / MINUTE_PX) * MINUTE_PX, height: place.height - snapMinutes(drag.dy / MINUTE_PX) * MINUTE_PX }
-                        : { top: place.top, height: place.height + snapMinutes(drag.dy / MINUTE_PX) * MINUTE_PX }
-                      : place;
-                    const dayShift = isDragged && drag?.kind === 'move' && drag.columnWidth > 0 ? Math.round(drag.dx / drag.columnWidth) : 0;
+                    // What it is becoming, while a drag or the arrows change it: drawn
+                    // in its own column, with the days it crossed as a shift.
+                    const pending = nudges.pending?.log.id === log.id ? nudges.pending.correction : null;
+                    let shown: WorklogCorrectionDTO | null = null;
+                    let dayShift = 0;
+                    if (drag && drag.kind !== 'new' && drag.moved && drag.log?.id === log.id) {
+                      shown = draggedEntry(log, drag.kind, drag.dy / MINUTE_PX, 0, stepOf(drag));
+                      dayShift = daysOf(drag);
+                    } else if (pending) {
+                      dayShift = daysApart(log.startedAtUtc, pending.startedAtUtc);
+                      shown = onAnotherDay(pending, -dayShift);
+                    }
+                    const place = at(shown ? spanOf(shown) : span);
+                    const times = `${clock(span.startMs)}–${clock(span.endMs)}`;
+                    const held = log.syncState === 'held-overlap';
+                    const tone = held
+                      ? 'bg-accent-amber/15 border-accent-amber'
+                      : log.fromInterruption
+                      ? 'bg-dark-700 border-accent-amber/60'
+                      : 'bg-dark-700 border-border-field';
                     return (
-                      <CalendarBlock
+                      <EntryBlock
                         key={log.id}
                         log={log}
-                        label={label(log)}
-                        times={`${clock(span.startMs)}–${clock(span.endMs)}`}
+                        axis="y"
+                        name={`${label(log)} ${log.taskTitle ?? ''}, ${times}${held ? ', held by an overlap' : ''}`}
                         style={{
-                          top: shift.top,
-                          height: Math.max(shift.height, BLOCK_MIN_PX),
+                          top: place.top,
+                          height: place.height,
                           left: `calc(${(column / columns) * 100}% + 2px)`,
                           width: `calc(${100 / columns}% - 4px)`,
                           transform: dayShift ? `translateX(${dayShift * 100 * columns}%)` : undefined
                         }}
+                        buttonClassName={`rounded border px-1.5 text-left text-[11px] leading-tight overflow-hidden ${tone}`}
                         selected={selected === log.id}
                         menuOpen={menuFor === log.id}
-                        dragging={Boolean(isDragged)}
-                        onPointerDown={(e, kind) => beginDrag(e, kind, dayIndex, log)}
+                        newTimes={shown ? describeTimes(dayShift ? onAnotherDay(shown, dayShift) : shown, dayShift !== 0) : null}
+                        pending={pending !== null}
+                        providerName={providerName}
+                        onPointerDown={(e, gesture) => pointer.begin(e, gesture, dayIndex, log)}
                         onClick={() => {
-                          if (dragged.current) {
-                            dragged.current = false;
-                            return;
-                          }
+                          if (pointer.clickWasDrag()) return;
                           if (selected === log.id) setMenuFor(menuFor === log.id ? null : log.id);
                           else {
                             setSelected(log.id);
                             setMenuFor(null);
                           }
                         }}
-                        onDelete={() => run(log, 'delete')}
                         onAction={action => run(log, action)}
                         onCloseMenu={() => setMenuFor(null)}
-                      />
+                        onNudge={(gesture, direction) => nudges.nudge(log, gesture, direction)}
+                        onShiftDay={days => nudges.shiftDays(log, days)}
+                        onSaveChange={nudges.commit}
+                        onDropChange={nudges.cancel}
+                      >
+                        <span className="font-mono font-bold text-text-primary">{log.fromInterruption && <span aria-hidden="true">⚡</span>}{label(log)}</span>{' '}
+                        <span className="text-text-secondary">{log.comment || log.taskTitle}</span>
+                      </EntryBlock>
                     );
                   })}
                 </div>
@@ -443,100 +396,12 @@ export const WeekCalendar: React.FC<{
 
       {selectedLog && (
         <p className="text-[11px] text-text-secondary">
-          Selected: <span className="font-mono text-text-primary">{label(selectedLog)}</span> — click it again for its actions, Delete to delete it, Escape to let go.
+          Selected: <span className="font-mono text-text-primary">{label(selectedLog)}</span> — ↑ ↓ move it by 5 minutes, ← → to another day, Shift + ↑ ↓ its end, Alt + ↑ ↓ its start; Enter saves. Click it again for its actions, Delete to delete it, Escape to let go.
         </p>
       )}
 
       {actions.dialogs}
-      {asking && (
-        <ConfirmDialog
-          title="Change closed-week time?"
-          message={closedWeekWarning(providerName || 'your provider')}
-          confirmLabel="Change it"
-          cancelLabel="Leave it"
-          onConfirm={() => {
-            save(asking.log, asking.correction);
-            setAsking(null);
-          }}
-          onCancel={() => setAsking(null)}
-        />
-      )}
+      {correction.dialog}
     </section>
-  );
-};
-
-/** One entry on the grid: selected, it has handles; its menu holds the row's actions. */
-const CalendarBlock: React.FC<{
-  log: WorklogDTO;
-  label: string;
-  times: string;
-  style: React.CSSProperties;
-  selected: boolean;
-  menuOpen: boolean;
-  dragging: boolean;
-  onPointerDown: (e: React.PointerEvent<HTMLElement>, kind: 'move' | 'start' | 'end') => void;
-  onClick: () => void;
-  onDelete: () => void;
-  onAction: (action: EntryAction) => void;
-  onCloseMenu: () => void;
-}> = ({ log, label, times, style, selected, menuOpen, dragging, onPointerDown, onClick, onDelete, onAction, onCloseMenu }) => {
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  useMenu(menuOpen, onCloseMenu, { root: rootRef, menu: menuRef, trigger: triggerRef });
-  const held = log.syncState === 'held-overlap';
-  const tone = held
-    ? 'bg-accent-amber/15 border-accent-amber'
-    : log.fromInterruption
-    ? 'bg-dark-700 border-accent-amber/60'
-    : 'bg-dark-700 border-border-field';
-  const item = 'w-full text-left px-3 py-1.5 rounded-md hover:bg-dark-700';
-  return (
-    <div ref={rootRef} className={`absolute ${dragging ? 'z-30 opacity-80' : selected ? 'z-20' : 'z-10'}`} style={style}>
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-pressed={selected}
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
-        aria-label={`${label} ${log.taskTitle ?? ''}, ${times}${held ? ', held by an overlap' : ''}`}
-        onPointerDown={e => onPointerDown(e, 'move')}
-        onClick={onClick}
-        onKeyDown={e => {
-          if (selected && (e.key === 'Delete' || e.key === 'Backspace')) {
-            e.preventDefault();
-            onDelete();
-          }
-        }}
-        className={`w-full h-full rounded border px-1.5 text-left text-[11px] leading-tight overflow-hidden cursor-grab ${tone} ${selected ? 'ring-2 ring-focus' : ''}`}
-      >
-        <span className="font-mono font-bold text-text-primary">{log.fromInterruption && <span aria-hidden="true">⚡</span>}{label}</span>{' '}
-        <span className="text-text-secondary">{log.comment || log.taskTitle}</span>
-      </button>
-      {selected && (
-        <>
-          <div
-            aria-hidden="true"
-            data-handle="start"
-            className="absolute left-1/2 -top-1 h-2 w-6 -translate-x-1/2 rounded bg-focus cursor-ns-resize"
-            onPointerDown={e => onPointerDown(e, 'start')}
-          />
-          <div
-            aria-hidden="true"
-            data-handle="end"
-            className="absolute left-1/2 -bottom-1 h-2 w-6 -translate-x-1/2 rounded bg-focus cursor-ns-resize"
-            onPointerDown={e => onPointerDown(e, 'end')}
-          />
-        </>
-      )}
-      {menuOpen && (
-        <div ref={menuRef} role="menu" aria-label={`Actions for ${label}`} className="absolute left-full top-0 ml-2 z-40 w-40 rounded-lg border border-border-dark bg-dark-800 p-1 text-xs shadow-xl">
-          <button type="button" role="menuitem" className={item} onClick={() => onAction('edit')}>Correct…</button>
-          {log.durationSeconds >= SPLIT_MIN_SECONDS && <button type="button" role="menuitem" className={item} onClick={() => onAction('split')}>Split in two…</button>}
-          <button type="button" role="menuitem" className={item} onClick={() => onAction('move')}>↳ Move…</button>
-          <button type="button" role="menuitem" className={`${item} text-accent-red`} onClick={() => onAction('delete')}>Delete…</button>
-        </div>
-      )}
-    </div>
   );
 };

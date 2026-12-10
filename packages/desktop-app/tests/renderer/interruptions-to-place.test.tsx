@@ -83,10 +83,11 @@ describe('Work History, rows', () => {
     expect(screen.getAllByText('To place')).toHaveLength(1);
   });
 
-  it('Row_AdHoc_IsRenamedInPlace_AndTheDayIsReadAgain', async () => {
+  it('Row_AdHoc_IsRenamedFromItsMenu_AndTheDayIsReadAgain', async () => {
     const bridge = await history([INTERRUPTION]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Interruption 10:30' }));
+    fireEvent.click(within(screen.getByRole('region', { name: "The day's entries" })).getByRole('button', { name: /^More for / }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
     const field = screen.getByLabelText('Name this work');
     fireEvent.change(field, { target: { value: 'Call with Marc' } });
     fireEvent.keyDown(field, { key: 'Enter' });

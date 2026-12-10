@@ -7,7 +7,7 @@ import { EditWorklogModal } from './EditWorklogModal';
 import { SPLIT_MIN_SECONDS, SplitWorklogDialog } from './SplitWorklogDialog';
 import { TaskPicker } from './TaskPicker';
 import { ConfirmDialog } from './ConfirmPanel';
-import { RowMenu } from './RowMenu';
+import { RowMenu, RowMenuItem } from './RowMenu';
 import { keepOffLabel, Verb } from '../../shared/words';
 
 export type EntryAction = 'edit' | 'split' | 'move' | 'delete' | 'keep-off';
@@ -159,27 +159,38 @@ export function useEntryActions(sameDay: WorklogDTO[], onChanged: () => void) {
 }
 
 /**
- * ⋯ on an entry (S5): Correct, Split in two, ↳ Move, Delete -- and Keep off,
- * on one its provider refused (P11c). Split was only a quiet link inside
- * Correct, and a user looking for it never found it (2.0.1).
+ * An entry's actions, in one order wherever it is drawn: the row's ⋯, and
+ * the menu of a block selected in the calendar or the day's strip (2.1).
+ * Correct, Rename (ad-hoc work, where the row can name it), Split in two,
+ * ↳ Move, Keep off on one its provider refused (P11c), Delete.
  */
-export const EntryMenu: React.FC<{ log: WorklogDTO; onAction: (action: EntryAction) => void; providerName?: string }> = ({
+export function entryMenuItems(
+  log: WorklogDTO,
+  onAction: (action: EntryAction) => void,
+  providerName = '',
+  onRename?: () => void
+): RowMenuItem[] {
+  return [
+    { label: 'Correct…', run: () => onAction('edit') },
+    ...(onRename ? [{ label: 'Rename…', run: onRename, title: 'Name this work' }] : []),
+    ...(log.durationSeconds >= SPLIT_MIN_SECONDS ? [{ label: 'Split in two…', run: () => onAction('split') }] : []),
+    { label: `↳ ${Verb.MOVE}…`, run: () => onAction('move') },
+    ...(log.syncState === 'refused' ? [{ label: keepOffLabel(providerName), run: () => onAction('keep-off') }] : []),
+    { label: 'Delete…', run: () => onAction('delete'), danger: true }
+  ];
+}
+
+/**
+ * ⋯ on an entry (S5). Split was only a quiet link inside Correct, and a
+ * user looking for it never found it (2.0.1); Rename was a pencil on the
+ * note, which read as a way to edit the entry (2.1).
+ */
+export const EntryMenu: React.FC<{ log: WorklogDTO; onAction: (action: EntryAction) => void; providerName?: string; onRename?: () => void }> = ({
   log,
   onAction,
-  providerName = ''
+  providerName = '',
+  onRename
 }) => {
   const name = `${log.taskKey ?? log.taskId} at ${formatClockTime(new Date(log.startedAtUtc))}`;
-  return (
-    <RowMenu
-      name={name}
-      menuName={`Entry ${name}`}
-      items={[
-        { label: 'Correct…', run: () => onAction('edit') },
-        ...(log.durationSeconds >= SPLIT_MIN_SECONDS ? [{ label: 'Split in two…', run: () => onAction('split') }] : []),
-        { label: `↳ ${Verb.MOVE}…`, run: () => onAction('move') },
-        ...(log.syncState === 'refused' ? [{ label: keepOffLabel(providerName), run: () => onAction('keep-off') }] : []),
-        { label: 'Delete…', run: () => onAction('delete'), danger: true }
-      ]}
-    />
-  );
+  return <RowMenu name={name} menuName={`Entry ${name}`} items={entryMenuItems(log, onAction, providerName, onRename)} />;
 };

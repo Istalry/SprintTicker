@@ -1230,8 +1230,13 @@
       time dialog -- or <strong>drag over it</strong> to set its length.</li>
       <li><strong>Click an entry</strong> to select it: handles appear at its top and bottom;
       <strong>drag one</strong> to change its start or its end. <strong>Drag the entry</strong> to move
-      it to another hour or another day. Everything lands on a quarter of an
-      hour.</li>
+      it to another hour or another day. A drag lands on five minutes of the
+      clock -- <strong>hold Alt</strong> for the minute -- and shows the new times above the
+      entry while you drag. An entry is never made shorter than one step.</li>
+      <li><strong>With the keyboard</strong>, on the selected entry: <strong>↑ ↓</strong> move it by five
+      minutes, <strong>← →</strong> to another day, <strong>Shift + ↑ ↓</strong> move its end and
+      <strong>Alt + ↑ ↓</strong> its start. <strong>Enter</strong> saves, as does leaving it; <strong>Escape</strong>
+      drops the change.</li>
       <li><strong>Click the selected entry again</strong> for Correct, Split in two, Move and
       Delete; <strong>Delete</strong> on the keyboard deletes it, after asking. Escape lets
       go of it.</li>
@@ -1264,9 +1269,15 @@
       workday</strong> -- with each entry a block named by its task, ⚡ for time that began
       as an interruption, and lunch. What no entry covers is hatched, and the strip
       says how much: <em>6h 50m logged · 40m not timed in working hours</em>. A click on a
-      hatched stretch opens Add time at its start and length; a click on a block
-      corrects that entry. Nothing is guessed or logged from a gap -- it is only
-      shown. Stretches under five minutes are not, on today the rest of the day is
+      hatched stretch opens Add time at its start and length. Nothing is guessed or
+      logged from a gap -- it is only shown.</p>
+      <p>Its entries change as the calendar&#39;s do. <strong>Click a block</strong> to select it --
+      its row in the table below is selected too, and a click on a row selects its
+      block. <strong>Drag the block</strong> to move it along the day, or <strong>drag a handle</strong> at
+      either end to change its start or end, on five minutes of the clock (the
+      minute with <strong>Alt</strong> held). On the selected block, <strong>← →</strong> move it by five
+      minutes, <strong>Shift</strong> with them its end and <strong>Alt</strong> its start; <strong>Enter</strong>
+      saves. <strong>Click it again</strong> for Correct, Split in two, Move and Delete. Stretches under five minutes are not, on today the rest of the day is
       not missing yet, and a day off has no working hours, only its entries.</p>
       <p>➕ <strong>Add time you didn&#39;t time</strong> with <strong>+ Add time</strong>, on any day here and on
       Today: pick the task, say how long and when it started, and add a note --
@@ -3025,13 +3036,22 @@
       <code>views/History/WeekCalendar.tsx</code> over the same range, the schedule and the
       session running. What a gesture writes is worked out in
       <code>shared/calendar.ts</code>, apart from the pointer: <code>placeDay</code> lays overlapping
-      entries side by side, <code>movedEntry</code> and <code>resizedEntry</code> snap a drag to a
-      quarter of an hour, <code>overlapFixes</code> gives the two shortenings an overlap
-      offers. The change itself goes through <code>worklog:update</code> -- the same
-      correction as Correct, with its Undo and its send -- after the
-      closed-week question, and a click on an empty slot opens Add time, a
-      selected block&#39;s menu the row&#39;s actions (<code>useEntryActions</code>). The untracked
-      stretches are <code>dayGaps</code>, as on the day&#39;s timeline.</p>
+      entries side by side, <code>movedEntry</code> and <code>resizedEntry</code> put a dragged edge on
+      five minutes of the clock (one with Alt), never under one step, and
+      <code>nudgedEntry</code> on the next mark for an arrow key; <code>overlapFixes</code> gives the
+      two shortenings an overlap offers.</p>
+      <p>The calendar and the day&#39;s strip (<code>components/DayTimeline.tsx</code>) draw their
+      entries with one component, <code>EntryBlock</code>, on one time axis each, and share
+      <code>hooks/useEntryEditing.tsx</code> (2.1): <code>usePointerDrag</code> for the drag and the
+      click after it, <code>useEntryNudge</code>, which holds the arrows&#39; change until Enter
+      or blur so six presses are one correction, and <code>useEntryCorrection</code>. That
+      last one is the save: refused when it is no entry, the closed-week question,
+      then <code>worklog:update</code> -- the same correction as Correct, with its Undo and
+      its send -- and nothing at all for a gesture that ends where it began. A
+      selected block&#39;s menu holds the row&#39;s actions (<code>entryMenuItems</code>,
+      <code>useEntryActions</code>); a click on an empty calendar slot opens Add time. The
+      day&#39;s selection is History&#39;s, shared by the strip and the table. The
+      untracked stretches are <code>dayGaps</code> in both.</p>
       <p>History&#39;s week (S15) is <code>shared/week-sheet.ts</code> over <code>worklogs:get-range</code>:
       each task&#39;s time per day grouped by project, the Day row, and the provider&#39;s
       row, which sums <code>providerSeconds</code> -- the duration of the last <code>SYNCED</code> queue

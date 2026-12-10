@@ -547,13 +547,23 @@ History's calendar (T3, LOCAL-WORK-AND-CALENDAR.md §5) is
 `views/History/WeekCalendar.tsx` over the same range, the schedule and the
 session running. What a gesture writes is worked out in
 `shared/calendar.ts`, apart from the pointer: `placeDay` lays overlapping
-entries side by side, `movedEntry` and `resizedEntry` snap a drag to a
-quarter of an hour, `overlapFixes` gives the two shortenings an overlap
-offers. The change itself goes through `worklog:update` -- the same
-correction as Correct, with its Undo and its send -- after the
-closed-week question, and a click on an empty slot opens Add time, a
-selected block's menu the row's actions (`useEntryActions`). The untracked
-stretches are `dayGaps`, as on the day's timeline.
+entries side by side, `movedEntry` and `resizedEntry` put a dragged edge on
+five minutes of the clock (one with Alt), never under one step, and
+`nudgedEntry` on the next mark for an arrow key; `overlapFixes` gives the
+two shortenings an overlap offers.
+
+The calendar and the day's strip (`components/DayTimeline.tsx`) draw their
+entries with one component, `EntryBlock`, on one time axis each, and share
+`hooks/useEntryEditing.tsx` (2.1): `usePointerDrag` for the drag and the
+click after it, `useEntryNudge`, which holds the arrows' change until Enter
+or blur so six presses are one correction, and `useEntryCorrection`. That
+last one is the save: refused when it is no entry, the closed-week question,
+then `worklog:update` -- the same correction as Correct, with its Undo and
+its send -- and nothing at all for a gesture that ends where it began. A
+selected block's menu holds the row's actions (`entryMenuItems`,
+`useEntryActions`); a click on an empty calendar slot opens Add time. The
+day's selection is History's, shared by the strip and the table. The
+untracked stretches are `dayGaps` in both.
 
 History's week (S15) is `shared/week-sheet.ts` over `worklogs:get-range`:
 each task's time per day grouped by project, the Day row, and the provider's
