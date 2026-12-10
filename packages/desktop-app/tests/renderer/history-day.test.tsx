@@ -251,7 +251,7 @@ describe("History's timeline", () => {
     try {
       fireEvent.pointerDown(stripBlock('MG-12'), { button: 0, pointerId: 1, clientX: 100, clientY: 10 });
       fireEvent.pointerMove(stripBlock('MG-12'), { button: 0, pointerId: 1, clientX: 112, clientY: 10 });
-      expect(screen.getByRole('status').textContent).toMatch(/0?9:40 – 12:30 · 2h 50m/);
+      expect(screen.getByRole('status').textContent).toMatch(/0?9:40( AM)? – 12:30( PM)? · 2h 50m/);
       fireEvent.pointerUp(stripBlock('MG-12'), { button: 0, pointerId: 1, clientX: 112, clientY: 10 });
 
       await waitFor(() => expect(bridge.api.updateWorklog).toHaveBeenCalledWith('w1', { startedAtUtc: yesterdayAt(9, 40), durationSeconds: 170 * 60, comment: 'Note w1' }));
@@ -282,7 +282,7 @@ describe("History's timeline", () => {
     fireEvent.keyDown(stripBlock('MG-12'), { key: 'ArrowRight' });
     fireEvent.keyDown(stripBlock('MG-12'), { key: 'ArrowRight', shiftKey: true });
     expect(bridge.api.updateWorklog).not.toHaveBeenCalled();
-    expect(screen.getByRole('status').textContent).toMatch(/0?9:35 – 12:30 · 2h 55m/);
+    expect(screen.getByRole('status').textContent).toMatch(/0?9:35( AM)? – 12:30( PM)? · 2h 55m/);
 
     fireEvent.keyDown(stripBlock('MG-12'), { key: 'Enter' });
 

@@ -165,7 +165,7 @@ describe('WeekCalendar', () => {
     fireEvent.pointerDown(block('PF-31'), { button: 0, pointerId: 1, clientX: 10, clientY: 100 });
     fireEvent.pointerMove(block('PF-31'), { button: 0, pointerId: 1, clientX: 10, clientY: 100 + CALENDAR_HOUR_PX / 4 });
 
-    expect(screen.getByRole('status').textContent).toMatch(/0?9:15 – 10:15 · 1h/);
+    expect(screen.getByRole('status').textContent).toMatch(/0?9:15( AM)? – 10:15( AM)? · 1h/);
     fireEvent.pointerUp(block('PF-31'), { button: 0, pointerId: 1, clientX: 10, clientY: 100 + CALENDAR_HOUR_PX / 4 });
     expect(screen.queryByRole('status')).toBeNull();
   });
@@ -211,7 +211,7 @@ describe('WeekCalendar', () => {
     fireEvent.click(block('PF-31'));
 
     fireEvent.keyDown(block('PF-31'), { key: 'ArrowRight' });
-    expect(screen.getByRole('status').textContent).toMatch(/0?9:00 – 10:00/);
+    expect(screen.getByRole('status').textContent).toMatch(/0?9:00( AM)? – 10:00( AM)?/);
     fireEvent.blur(block('PF-31'));
 
     await waitFor(() => expect(bridge.api.updateWorklog).toHaveBeenCalledWith('w1', { startedAtUtc: at(17, 9), durationSeconds: 3600, comment: 'Hammer' }));
