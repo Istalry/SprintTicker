@@ -19,7 +19,7 @@ describe('the second pass', () => {
 
     // F1: "sent to OpenProject when you stop" with no account to send to.
     expect(await screen.findByText(/kept here until .+ is set up/)).toBeTruthy();
-    expect(screen.queryByText(/when you stop, after 10 s/)).toBeNull();
+    expect(screen.queryByText(/when you stop, after 10s/)).toBeNull();
   });
 
   it('StatusRows_NoAccount_WaitingNotDanger_AndNoEverythingSent', () => {

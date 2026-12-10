@@ -1274,6 +1274,15 @@ using it.
 The tray icon is drawn in main from the same tokens (`TRAY_COLOURS` in
 `tray/tray-icon.ts`); `tray-icon.test.ts` holds that copy to the config.
 
+**One look per job, and one name** (2.1). A button that dismisses or puts
+off -- Cancel, Not now, Later, Remind me -- is `DISMISS_BUTTON`
+(`components/button-classes.ts`); never a filled or outlined copy. Putting
+time on a task is **↳ Place…** for an interruption, **↳ Move…** for an
+entry; a choice of task *inside* a dialog is a field (`border-field`, ▾).
+An entry shows its task's key and title, its note apart; a clock time is
+`formatHoursMinutes` outside the logs. History's views open with
+`HistoryToolbar` and close with one `HistoryHint`.
+
 ### Naming
 
 TypeScript uses `PascalCase` types, `camelCase` members, `_camelCase` private

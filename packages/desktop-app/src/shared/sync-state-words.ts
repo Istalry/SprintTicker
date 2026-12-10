@@ -8,7 +8,7 @@ import { StateWord } from './words';
  */
 export const SYNC_STATE_WORDS: Record<WorklogSyncState, { label: string; hint: string }> = {
   local: { label: `${StateWord.LOGGED} here`, hint: 'Kept on this computer; never sent.' },
-  pending: { label: StateWord.WAITING, hint: 'Sent once the 10 s to undo have passed and your provider answers.' },
+  pending: { label: StateWord.WAITING, hint: 'Sent once the 10s to undo have passed and your provider answers.' },
   sent: { label: StateWord.SENT, hint: 'Your provider has it.' },
   failed: { label: 'Not sent', hint: 'Not sent yet: see Settings › Account › Entries waiting to send.' },
   refused: { label: 'Refused', hint: 'Refused. Move it to another task, or keep it here.' },

@@ -112,7 +112,7 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
     ? 'kept on this computer, never sent'
     : notSetUp
     ? `kept here until ${destination} is set up`
-    : `sent to ${destination} when you stop, after 10 s to undo`;
+    : `sent to ${destination} when you stop, after 10s to undo`;
 
   const timer = (
     <div role="timer" className="text-4xl font-extrabold font-mono text-white tracking-widest" aria-label="Elapsed time">

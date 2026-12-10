@@ -191,13 +191,13 @@ export function undoLabel(
 export function undoCountdown(outcome: 'sent' | 'kept' | 'to-place' | 'nothing', seconds: number): string {
   switch (outcome) {
     case 'sent':
-      return `Sent in ${seconds} s`;
+      return `Sent in ${seconds}s`;
     case 'kept':
-      return `Kept here · ${seconds} s to undo`;
+      return `Kept here · ${seconds}s to undo`;
     case 'to-place':
-      return `Waits to place · ${seconds} s to undo`;
+      return `Waits to place · ${seconds}s to undo`;
     case 'nothing':
-      return `Nothing kept or sent · ${seconds} s to undo`;
+      return `Nothing kept or sent · ${seconds}s to undo`;
   }
 }
 

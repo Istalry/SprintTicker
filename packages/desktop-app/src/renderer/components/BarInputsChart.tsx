@@ -102,7 +102,7 @@ export const BarInputsChart: React.FC = () => {
 
           {[60, 45, 30, 15, 0].map(seconds => (
             <text key={seconds} x={xOf(seconds * 1000)} y={H - 5} textAnchor={seconds === 0 ? 'end' : 'middle'} className="fill-text-muted text-[10px]">
-              {seconds === 0 ? 'now' : seconds === 60 ? '60 s ago' : `${seconds} s`}
+              {seconds === 0 ? 'now' : seconds === 60 ? '60s ago' : `${seconds}s`}
             </text>
           ))}
 

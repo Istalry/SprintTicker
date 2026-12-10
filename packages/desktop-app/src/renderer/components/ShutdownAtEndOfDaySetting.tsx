@@ -30,7 +30,7 @@ export const ShutdownAtEndOfDaySetting: React.FC = () => {
   return (
     <SettingRow
       title={SHUTDOWN_AT_END_OF_DAY_TITLE}
-      description="Ticks “Then shut down the PC” in End my day for you; you can still untick it that day. The PC shuts down once the 10 s undo has passed and your time is sent."
+      description="Ticks “Then shut down the PC” in End my day for you; you can still untick it that day. The PC shuts down once the 10s undo has passed and your time is sent."
       control={<SettingSwitch label={SHUTDOWN_AT_END_OF_DAY_TITLE} checked={on === true} disabled={on === null} onChange={choose} />}
     >
       {error && <SettingProblem>{error}</SettingProblem>}

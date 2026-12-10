@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ScheduleSettingsDTO, WorklogDTO } from '../../../shared/dtos';
 import { localDateKey, addLocalDays } from '../../../shared/local-date';
 import { BREAKDOWN_SHOWN, describeSends, summarizeDay } from '../../../shared/day-summary';
-import { countOf, formatDayAndMonth, formatHoursAndMinutes, formatLongDay, ipcErrorMessage } from '../../utils/formatters';
+import { formatDayAndMonth, formatHoursAndMinutes, formatLongDay, ipcErrorMessage } from '../../utils/formatters';
 import { weekStartKey } from '../../../shared/working-days';
 import { WeekView } from './WeekView';
 import { WeekCalendar } from './WeekCalendar';
@@ -14,6 +14,7 @@ import { AddTimeDialog, AddTimeStart, toLocalInput } from '../../components/AddT
 import { DayTimeline, RunningSpan } from '../../components/DayTimeline';
 import { CheckWeekDialog } from '../../components/CheckWeekDialog';
 import { useProviderCapabilities } from '../../hooks/useProviderCapabilities';
+import { ADD_TIME_BUTTON, HistoryToolbar } from './HistoryFrame';
 
 interface DayRead {
   date: string;
@@ -219,22 +220,11 @@ export const WorklogHistoryView: React.FC<WorklogHistoryViewProps> = ({ checkWee
       {mode === 'calendar' && <WeekCalendar monday={monday} revision={revision} onChanged={() => setRevision(r => r + 1)} onAdd={setAdding} />}
 
       {mode === 'day' && <section aria-label="The day's entries" className="bg-dark-800 border border-border-dark rounded-xl p-6 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-base font-bold text-white">
-            <span className="font-mono">{formatHoursAndMinutes(summary.totalSeconds)}</span>
-            <span className="text-text-secondary font-normal"> · {countOf(summary.tasks.length, 'task')} · {countOf(summary.entries, 'entry', 'entries')}</span>
-          </h3>
-          <div className="flex items-center gap-3">
-            {sends && <span className="text-xs text-text-secondary">{sends}</span>}
-            <button
-              type="button"
-              onClick={() => setAdding({ dateKey: selectedDate })}
-              className="px-2.5 py-1 rounded-lg text-xs font-semibold border border-border-dark text-text-secondary hover:text-white hover:border-focus"
-            >
-              + Add time
-            </button>
-          </div>
-        </div>
+        <HistoryToolbar entries={worklogs} status={sends}>
+          <button type="button" onClick={() => setAdding({ dateKey: selectedDate })} className={ADD_TIME_BUTTON}>
+            + Add time
+          </button>
+        </HistoryToolbar>
 
         {named.length > 0 && (
           <p role="group" aria-label="Time by task" className="text-xs text-text-secondary">

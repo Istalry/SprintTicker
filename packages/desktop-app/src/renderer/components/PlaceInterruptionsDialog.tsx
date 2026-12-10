@@ -5,7 +5,7 @@ import type { InterruptionSource, InterruptionToPlaceDTO } from '../../shared/in
 import { localDateKey } from '../../shared/local-date';
 import { closedWeekWarning, isInClosedWeek } from '../../shared/closed-week';
 import { KEEP_AS_OWN_ENTRY, Verb, keepAsOwnEntryMeaning } from '../../shared/words';
-import { formatClockTime, formatDay, formatHoursAndMinutes, ipcErrorMessage } from '../utils/formatters';
+import { formatHoursMinutes, formatDay, formatHoursAndMinutes, ipcErrorMessage } from '../utils/formatters';
 import { TaskPicker } from './TaskPicker';
 import { ConfirmDialog } from './ConfirmPanel';
 
@@ -162,8 +162,8 @@ export const PlaceInterruptionsDialog: React.FC<PlaceInterruptionsDialogProps> =
           {waiting.map(item => {
             const dateKey = localDateKey(new Date(item.startedAtUtc));
             const when = dateKey === today
-              ? formatClockTime(new Date(item.startedAtUtc))
-              : `${formatDay(dateKey)} ${formatClockTime(new Date(item.startedAtUtc))}`;
+              ? formatHoursMinutes(new Date(item.startedAtUtc))
+              : `${formatDay(dateKey)} ${formatHoursMinutes(new Date(item.startedAtUtc))}`;
             const previous = before(item);
             const choice = choices[item.id];
             const unnamed = item.name === null;
@@ -190,8 +190,8 @@ export const PlaceInterruptionsDialog: React.FC<PlaceInterruptionsDialogProps> =
                   type="button"
                   aria-label={`Choose a task for ${nameOf(item)}`}
                   onClick={() => setChoosing(item)}
-                  className={`shrink-0 max-w-[45%] truncate px-2.5 py-1 rounded border text-left ${
-                    choice ? 'border-border-dark text-white' : 'border-dashed border-text-secondary text-text-secondary'
+                  className={`shrink-0 max-w-[45%] truncate px-2.5 py-1 rounded-lg border border-border-field text-left ${
+                    choice ? 'text-white' : 'text-text-secondary'
                   } hover:border-focus`}
                 >
                   {choice?.kind === 'task'

@@ -165,7 +165,7 @@ describe('ActiveTaskHeroCard', () => {
   it('Render_SaysWhenTheTimeIsSent', () => {
     card();
 
-    expect(screen.getByText(/when you stop, after 10 s to undo/)).toBeTruthy();
+    expect(screen.getByText(/when you stop, after 10s to undo/)).toBeTruthy();
   });
 
   it('Render_AdHoc_SaysItStaysHere', () => {

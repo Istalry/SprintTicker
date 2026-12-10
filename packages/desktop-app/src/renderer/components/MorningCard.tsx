@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { MorningDTO } from '../../shared/dtos';
 import { localDateKey } from '../../shared/local-date';
 import { Verb } from '../../shared/words';
-import { formatClockTime, formatHoursAndMinutes, formatLongDay } from '../utils/formatters';
+import { formatHoursMinutes, formatHoursAndMinutes, formatLongDay } from '../utils/formatters';
 import { useInterruptionsToPlace } from './InterruptionsToPlace';
 
 const warn = (what: string) => (err: unknown) => console.warn(`[MorningCard] ${what} failed:`, err);
@@ -58,7 +58,7 @@ export const MorningCard: React.FC<MorningCardProps> = ({ morning, onOpenPicker,
           <div className="min-w-0">
             <div className="text-sm font-bold text-white">Carry on with <span className="font-mono">{morning.lastTask.key}</span>?</div>
             <div className="text-xs text-text-secondary truncate">
-              {morning.lastTask.title} · you stopped it at <span className="font-mono">{formatClockTime(new Date(morning.lastTask.stoppedAtUtc))}</span>, still open
+              {morning.lastTask.title} · you stopped it at <span className="font-mono">{formatHoursMinutes(new Date(morning.lastTask.stoppedAtUtc))}</span>, still open
             </div>
           </div>
           <button type="button" onClick={() => start(morning.lastTask!.id, morning.lastTask!.key)}

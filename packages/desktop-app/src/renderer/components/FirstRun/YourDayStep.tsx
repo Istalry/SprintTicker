@@ -122,7 +122,7 @@ export const YourDayStep: React.FC<{ onBack: () => void; onFinish: () => void }>
       <section aria-label="How it works" className="rounded-lg border border-border-dark bg-dark-900/60 p-4 text-xs text-text-secondary leading-relaxed">
         <strong className="text-text-primary">How it works.</strong> One timer runs your task. When something interrupts you,
         ⚡ times it apart, one interruption after another. When it stops you name it and place it on a task, or {KEEP_AS_OWN_ENTRY.toLowerCase()}.
-        Time reaches {provider} when you stop, after 10 s to undo.
+        Time reaches {provider} when you stop, after 10s to undo.
       </section>
     </StepFrame>
   );

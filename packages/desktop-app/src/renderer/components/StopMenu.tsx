@@ -39,7 +39,7 @@ export const StopMenu: React.FC<StopMenuProps> = ({ session, offerDone, doneMean
       <button
         type="button"
         onClick={() => onComplete(undefined, false)}
-        title="Stop the timer: the time is logged and sent after 10 s to undo; the task stays open"
+        title="Stop the timer: the time is logged and sent after 10s to undo; the task stays open"
         className="flex items-center space-x-2 pl-5 pr-3 py-2.5 rounded-l-lg font-semibold text-sm border bg-dark-700 hover:bg-dark-600 text-white border-border-dark"
       >
         <Square className="w-4 h-4" />
@@ -117,7 +117,7 @@ const StopMenuPanel: React.FC<PanelProps> = ({ menuRef, session, offerDone, done
           <ConfirmPanel
             title={`${Verb.DISCARD} ${logged}?`}
             tone="danger"
-            message={<>Nothing of this session on <span className="font-mono">{session.taskKey}</span> is kept or sent. {Verb.UNDO} stays on the toast for 10 s.</>}
+            message={<>Nothing of this session on <span className="font-mono">{session.taskKey}</span> is kept or sent. {Verb.UNDO} stays on the toast for 10s.</>}
             confirmLabel={`${Verb.DISCARD} ${logged}`}
             cancelLabel="Keep it"
             takeFocus

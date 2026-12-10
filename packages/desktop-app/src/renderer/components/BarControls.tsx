@@ -2,7 +2,7 @@ import React from 'react';
 import { BarWord } from '../../shared/words';
 import { BAR_MENU_IDLE_MS, BAR_STOP_AGAIN_MS } from '../../shared/render-constants';
 
-const seconds = (ms: number): string => `${Math.round(ms / 1000)} s`;
+const seconds = (ms: number): string => `${Math.round(ms / 1000)}s`;
 
 /** A word as the bar writes it; `font-mono` is for task keys and times only. */
 const Word: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -56,7 +56,7 @@ export const BarControls: React.FC = () => (
     <p className="text-text-secondary">
       <span className="font-semibold text-text-primary">To stop a task and mark it done:</span> turn the wheel to{' '}
       <Word>{BarWord.DONE}</Word>, press Pause, then Pause again at <Word>{BarWord.DONE}?</Word>{' '}
-      (<Word>{BarWord.AGAIN_YES}</Word>). Undo is in the app for 10 s.
+      (<Word>{BarWord.AGAIN_YES}</Word>). Undo is in the app for 10s.
     </p>
   </div>
 );

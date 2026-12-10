@@ -17,6 +17,19 @@
   end and Alt + arrows its start; Enter saves.
 - **Renaming your own work is in ⋯ (Rename…)** in History's table, not a
   pencil on the note, which looked like a way to edit the entry.
+- **An entry reads the same everywhere.** Today's and History's tables show
+  the task's key and name, as End my day and the week do, and the note on
+  its own (a dash when there is none). Today lists its entries oldest
+  first, like History and its strip, with the task running last; a long
+  day folds its earliest entries.
+- **One look per job.** Cancel, Not now, Later and Remind me are the same
+  quiet button in every dialog and card. Putting time on a task is
+  **↳ Place…** for an interruption and **↳ Move…** for an entry, wherever it
+  is offered. Clock times read 09:45, without seconds, outside the logs;
+  seconds are written *10s*, as durations are.
+- **History's Day, Week and Calendar share one frame**: the total and the
+  counts on the left, where they stand and **+ Add time** on the right, and
+  one line of help under the strip, the sheet or the calendar.
 
 - **Each task of your own has its own key.** Those with no project all
   read MISC-1, so two different tasks were two MISC-1 rows in Today. They

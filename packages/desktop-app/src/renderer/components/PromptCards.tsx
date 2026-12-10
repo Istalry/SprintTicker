@@ -5,6 +5,7 @@ import { normalizeScheduleSettings } from '../../shared/schedule-defaults';
 import { formatHoursMinutes } from '../utils/formatters';
 import { Verb } from '../../shared/words';
 import { useAnnounce } from './LiveAnnouncer';
+import { DISMISS_BUTTON } from './button-classes';
 
 const STANDUP_REMIND_MINUTES = 10;
 /** "joined ▾": how long ago, in minutes; the minutes come off the task it replaces. */
@@ -55,7 +56,7 @@ export const StandupCard: React.FC<{ prompt: CeremonyPromptDTO; session: ActiveS
         )}
       </p>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <button type="button" className={secondary} onClick={() => { api.snoozeCeremony('STANDUP', STANDUP_REMIND_MINUTES).catch(warn('Remind me')); }}>
+        <button type="button" className={DISMISS_BUTTON} onClick={() => { api.snoozeCeremony('STANDUP', STANDUP_REMIND_MINUTES).catch(warn('Remind me')); }}>
           Remind me in {STANDUP_REMIND_MINUTES} min
         </button>
         <button type="button" className={secondary} onClick={() => { api.cancelStandupPrompt().catch(warn('Skip today')); }}>
@@ -189,7 +190,7 @@ export const LunchQuestionCard: React.FC<{ prompt: CeremonyPromptDTO }> = ({ pro
         not start again today.
       </p>
       <div className="flex justify-end gap-2">
-        <button type="button" className={secondary} onClick={() => { api.answerLunchQuestion(false).catch(warn('Not now')); }}>Not now</button>
+        <button type="button" className={DISMISS_BUTTON} onClick={() => { api.answerLunchQuestion(false).catch(warn('Not now')); }}>Not now</button>
         <button type="button" className={primary} onClick={() => { api.answerLunchQuestion(true).catch(warn('Start lunch')); }}>
           <UtensilsCrossed className="w-3.5 h-3.5" />
           Start lunch

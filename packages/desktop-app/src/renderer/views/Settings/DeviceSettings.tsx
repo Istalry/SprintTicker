@@ -353,14 +353,14 @@ const ConnectionFields: React.FC<{
           A notification stays
           <select aria-label="How long a notification stays" value={notificationSeconds}
             onChange={e => onTimings({ notificationTimeoutSeconds: Number(e.target.value) })} className={SETTING_SELECT_CLASS}>
-            {withStored(NOTIFICATION_SECONDS, notificationSeconds).map(s => <option key={s} value={s}>{s} s</option>)}
+            {withStored(NOTIFICATION_SECONDS, notificationSeconds).map(s => <option key={s} value={s}>{s}s</option>)}
           </select>
         </label>
         <label className="flex items-center gap-2">
           Windows is read every
           <select aria-label="How often Windows is read" value={pollSeconds}
             onChange={e => onTimings({ pollingIntervalSeconds: Number(e.target.value) })} className={SETTING_SELECT_CLASS}>
-            {withStored(POLL_SECONDS, pollSeconds).map(s => <option key={s} value={s}>{s} s</option>)}
+            {withStored(POLL_SECONDS, pollSeconds).map(s => <option key={s} value={s}>{s}s</option>)}
           </select>
         </label>
       </div>

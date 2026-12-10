@@ -166,7 +166,7 @@ describe('Settings · Desk devices', () => {
     expect(within(controls).getByText('Pause twice')).toBeTruthy();
     expect(within(controls).getByText('Wheel turn')).toBeTruthy();
     expect(controls.textContent).toContain('To stop a task and mark it done: turn the wheel to DONE, press Pause, then Pause again at DONE?');
-    expect(controls.textContent).toContain('within 4 s of pausing (the bar shows AGAIN=STOP)');
+    expect(controls.textContent).toContain('within 4s of pausing (the bar shows AGAIN=STOP)');
   });
 
   it('WhatTheBarShowsFirst_Open_ShowsTheRules', async () => {

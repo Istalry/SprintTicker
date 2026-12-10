@@ -5,6 +5,7 @@ import { buildWeekSheet, dayNotes, describeWeekExceptions } from '../../../share
 import { formatHoursAndMinutes, formatWeekday } from '../../utils/formatters';
 import { useInterruptionsToPlace } from '../../components/InterruptionsToPlace';
 import { useProviderCapabilities } from '../../hooks/useProviderCapabilities';
+import { HistoryHint, HistoryToolbar } from './HistoryFrame';
 
 /** Projects listed before "▸ N more projects · show all". */
 export const WEEK_PROJECTS_SHOWN = 3;
@@ -75,6 +76,7 @@ export const WeekView: React.FC<{ monday: string; revision: number; onOpenDay: (
   const time = (seconds: number) => (seconds ? formatHoursAndMinutes(seconds) : '');
   return (
     <section aria-label="The week" className="bg-dark-800 border border-border-dark rounded-xl p-6 space-y-3">
+      <HistoryToolbar entries={read.entries} status={exceptions} />
       {sheet.total === 0 && sheet.toPlaceTotal === 0 ? (
         <div className="text-center py-8 text-xs text-text-secondary">Nothing logged this week.</div>
       ) : (
@@ -160,11 +162,7 @@ export const WeekView: React.FC<{ monday: string; revision: number; onOpenDay: (
           </table>
         </div>
       )}
-      {exceptions && (
-        <p className="text-xs text-text-secondary">
-          {exceptions} Click a day&apos;s total to open that day, or a task&apos;s cell to open that day.
-        </p>
-      )}
+      {sheet.total > 0 && <HistoryHint>Click a day&apos;s total, or a task&apos;s cell, to open that day.</HistoryHint>}
     </section>
   );
 };

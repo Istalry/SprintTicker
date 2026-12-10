@@ -45,15 +45,16 @@ const withProjects = {
 
 /** Today's entries (S5, P8e): one row per entry, its send state, ⋯, and the day counted. */
 describe('Today entries', () => {
-  it('Rows_NewestFirst_WithTheirSendState', async () => {
+  it('Rows_OldestFirst_KeyAndTitle_ThenTheNote', async () => {
     installElectronApi();
-    render(<TodayEntries session={null} worklogs={[PF, OPS]} />);
+    render(<TodayEntries session={null} worklogs={[OPS, PF]} />);
 
+    // As History, its strip and End my day write them (2.1).
     const rows = within(screen.getByRole('region', { name: "Today's entries" })).getAllByRole('row').slice(1);
-    expect(rows[0].textContent).toMatch(/^⚡Started as an interruption:OPS-4/);
-    expect(within(rows[0]).getByText('Waiting to send')).toBeTruthy();
-    expect(rows[1].textContent).toMatch(/^PF-31Hammer and quench sounds1h 40m/);
-    expect(within(rows[1]).getByText('Sent')).toBeTruthy();
+    expect(rows[0].textContent).toMatch(/^PF-31Title of PF-31.*Hammer and quench sounds1h 40m/);
+    expect(within(rows[0]).getByText('Sent')).toBeTruthy();
+    expect(rows[1].textContent).toMatch(/^⚡Started as an interruption:OPS-4Title of OPS-4—No note20m/);
+    expect(within(rows[1]).getByText('Waiting to send')).toBeTruthy();
     expect(await screen.findByRole('columnheader', { name: 'OpenProject' })).toBeTruthy();
   });
 
@@ -76,16 +77,17 @@ describe('Today entries', () => {
     expect(screen.getByText(', running')).toBeTruthy();
   });
 
-  it('Running_TheNoteInTheNoteColumn_ElseTheTitle', () => {
-    // 2.0.2 showed the title there, the note only on the card above.
+  it('Running_LastRow_TitleInTask_NoteInNote', () => {
     installElectronApi();
-    const { unmount } = render(<TodayEntries session={{ ...RUNNING, note: 'before v2' }} worklogs={[]} />);
+    const { unmount } = render(<TodayEntries session={{ ...RUNNING, note: 'before v2' }} worklogs={[PF]} />);
+    const rows = within(screen.getByRole('region', { name: "Today's entries" })).getAllByRole('row').slice(1);
     const running = screen.getByText('before v2').closest('tr')!;
-    expect(running.textContent).not.toContain(RUNNING.taskTitle);
+    expect(rows[rows.length - 1]).toBe(running);
+    expect(running.textContent).toContain(RUNNING.taskTitle);
     unmount();
 
     render(<TodayEntries session={RUNNING} worklogs={[]} />);
-    expect(screen.getByText(RUNNING.taskTitle)).toBeTruthy();
+    expect(screen.getByText(RUNNING.taskTitle).closest('tr')!.textContent).toContain('No note');
   });
 
   it('Header_AnotherDaysToPlace_NotCountedToday', async () => {
@@ -97,12 +99,14 @@ describe('Today entries', () => {
     await waitFor(() => expect(screen.getByText('1h 40m · 1h 40m sent')).toBeTruthy());
   });
 
-  it('Many_ShowsTheNewest_ShowAllShowsTheRest', () => {
+  it('Many_FoldsTheEarliest_ShowAllShowsThem', () => {
     installElectronApi();
     const day = Array.from({ length: TODAY_ENTRIES_SHOWN + 2 }, (_, i) => entry(`w${i}`, `K-${i}`, 8 + i, 10));
     render(<TodayEntries session={null} worklogs={day} />);
 
     expect(screen.queryByText('K-0')).toBeNull();
+    expect(screen.getByText(`K-${TODAY_ENTRIES_SHOWN + 1}`)).toBeTruthy();
+    expect(screen.getByText(/^2 earlier/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'show all' }));
 
     expect(screen.getByText('K-0')).toBeTruthy();

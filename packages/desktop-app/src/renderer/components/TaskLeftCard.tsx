@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { ActiveSessionDTO } from '../../shared/dtos';
 import { Verb } from '../../shared/words';
-import { formatClockTime, formatHoursAndMinutes, ipcErrorMessage } from '../utils/formatters';
+import { formatHoursMinutes, formatHoursAndMinutes, ipcErrorMessage } from '../utils/formatters';
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { TaskPicker } from './TaskPicker';
 import { useAnnounce } from './LiveAnnouncer';
@@ -23,7 +23,7 @@ export function wasKept(session: ActiveSessionDTO): boolean {
 export function taskLeftHeading(session: ActiveSessionDTO, providerName: string): string {
   const key = session.taskKey;
   const where = providerName || 'the provider';
-  const at = session.taskLeftAtUtc ? ` at ${formatClockTime(new Date(session.taskLeftAtUtc))}` : '';
+  const at = session.taskLeftAtUtc ? ` at ${formatHoursMinutes(new Date(session.taskLeftAtUtc))}` : '';
   switch (session.taskLeftBecause) {
     case 'closed':
       return `${key} was closed in ${where}${at}`;
@@ -87,7 +87,7 @@ export const TaskLeftCard: React.FC<{ session: ActiveSessionDTO; onSwitch: () =>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={small} onClick={keep}>Keep timing on it</button>
           <button type="button" className={small} onClick={() => { setError(null); setMoving(true); }}>
-            <span aria-hidden="true">↳</span> {Verb.MOVE} my <span className="font-mono">{soFar}</span>…
+            <span aria-hidden="true">↳</span> {Verb.MOVE}…
           </button>
           <button type="button" className={small} onClick={onSwitch}>⇄ {Verb.SWITCH} task</button>
         </div>

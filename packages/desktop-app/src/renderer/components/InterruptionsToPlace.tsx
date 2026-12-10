@@ -4,7 +4,7 @@ import { InterruptionToPlaceDTO } from '../../shared/interruption';
 import { localDateKey } from '../../shared/local-date';
 import { closedWeekWarning, isInClosedWeek } from '../../shared/closed-week';
 import { INTERRUPTION_SOURCE_WORDS, KEEP_AS_OWN_ENTRY, Verb, keepAsOwnEntryMeaning, toPlaceHint } from '../../shared/words';
-import { formatClockTime, formatDay, formatHoursAndMinutes, ipcErrorMessage } from '../utils/formatters';
+import { formatHoursMinutes, formatDay, formatHoursAndMinutes, ipcErrorMessage } from '../utils/formatters';
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { InlineRename } from './InlineRename';
 import { TaskPicker } from './TaskPicker';
@@ -170,8 +170,8 @@ export const InterruptionsToPlace: React.FC<InterruptionsToPlaceProps> = ({ onJu
         {waiting.map(item => {
           const dateKey = localDateKey(new Date(item.startedAtUtc));
           const when = dateKey === today
-            ? formatClockTime(new Date(item.startedAtUtc))
-            : `${formatDay(dateKey)} ${formatClockTime(new Date(item.startedAtUtc))}`;
+            ? formatHoursMinutes(new Date(item.startedAtUtc))
+            : `${formatDay(dateKey)} ${formatHoursMinutes(new Date(item.startedAtUtc))}`;
           const source = INTERRUPTION_SOURCE_WORDS[item.source];
           const renamingThis = renaming !== null && renaming.id === item.id;
           return (

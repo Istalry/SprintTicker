@@ -200,7 +200,7 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
               onSaveChange={nudges.commit}
               onDropChange={nudges.cancel}
             >
-              <span title={`${entry.taskKey ?? entry.taskId} · ${entry.comment || entry.taskTitle || ''} · ${times}`}>
+              <span title={`${entry.taskKey ?? entry.taskId} · ${entry.taskTitle ?? entry.comment ?? ''} · ${times}`}>
                 {wide(span) ? `${entry.fromInterruption ? '⚡ ' : ''}${entry.taskKey ?? entry.taskId}` : entry.fromInterruption ? '⚡' : ''}
               </span>
             </EntryBlock>
@@ -229,7 +229,7 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-text-secondary">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-secondary">
         {gaps.map(gap => (
           <button
             key={gap.startMs}
@@ -243,7 +243,7 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
         <span className="ml-auto">
           {selected
             ? <>Selected: <span className="font-mono text-text-primary">{selected.taskKey ?? selected.taskId}</span> — drag it or its ends; ← → move it by 5 minutes, Shift + ← → its end, Alt + ← → its start; Enter saves. Click it again for its actions.</>
-            : 'Click an entry to change its times · ⚡ marks an interruption · hatched is not timed'}
+            : 'Click an entry to select it, then drag it or its ends: 5 minutes a step, 1 with Alt. Click it again for its actions. ⚡ marks an interruption; hatched is not timed.'}
         </span>
       </div>
       {correction.dialog}

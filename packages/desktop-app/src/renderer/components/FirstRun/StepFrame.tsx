@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { useModal } from '../../hooks/useModal';
+import { DISMISS_BUTTON } from '../button-classes';
 
 export const FIRST_RUN_STEPS = 3;
 
@@ -8,8 +9,7 @@ export const primaryButton =
   'px-4 py-2 bg-primary hover:bg-primary/90 disabled:opacity-40 text-dark-900 text-xs font-semibold rounded-lg transition-all';
 export const secondaryButton =
   'px-3 py-2 bg-dark-700 hover:bg-dark-600 text-text-secondary hover:text-white text-xs font-semibold rounded-lg border border-border-dark transition-all';
-export const quietButton =
-  'px-3 py-2 text-text-secondary hover:text-white hover:bg-dark-700 text-xs font-semibold rounded-lg transition-all';
+export const quietButton = DISMISS_BUTTON;
 export const fieldClass =
   'w-full bg-dark-900 border border-border-field rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-focus';
 

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TodayView } from '../../src/renderer/views/Today/TodayView';
 import { taskLeftHeading } from '../../src/renderer/components/TaskLeftCard';
 import type { ActiveSessionDTO } from '../../src/shared/dtos';
-import { formatClockTime } from '../../src/renderer/utils/formatters';
+import { formatHoursMinutes } from '../../src/renderer/utils/formatters';
 import { installElectronApi } from './electron-api-mock';
 
 const LEFT_AT = '2026-11-10T13:32:00.000Z';
@@ -12,7 +12,7 @@ const GIVEN: ActiveSessionDTO = {
   status: 'TRACKING', startTimeUtc: '2026-11-10T12:00:00.000Z', totalPausedSeconds: 0, elapsedSeconds: 5040,
   taskUnlisted: true, taskLeftBecause: 'reassigned', taskOwnerName: 'Rin Okada', taskLeftAtUtc: LEFT_AT
 };
-const at = formatClockTime(new Date(LEFT_AT));
+const at = formatHoursMinutes(new Date(LEFT_AT));
 
 const today = (session: ActiveSessionDTO | null, onOpenPicker = vi.fn()) => {
   render(<TodayView session={session} worklogs={[]} onPause={() => undefined} onResume={() => undefined}
@@ -40,7 +40,7 @@ describe('the task-left card', () => {
 
     expect(card()?.textContent).toMatch(/Your 1h 24m so far stays on MG-12, where you did it\. Keep going, or switch\./);
     expect(screen.getByRole('button', { name: 'Keep timing on it' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Move my 1h 24m…' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Move…' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '⇄ Switch task' })).toBeTruthy();
   });
 
@@ -84,7 +84,7 @@ describe('the task-left card', () => {
     });
     today(GIVEN);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Move my 1h 24m…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move…' }));
     fireEvent.click(await screen.findByRole('option', { name: /^Sprint/ }));
     fireEvent.click(await screen.findByText('SPR-9'));
 
@@ -103,7 +103,7 @@ describe('the task-left card', () => {
     });
     today(GIVEN);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Move my 1h 24m…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move…' }));
     fireEvent.click(await screen.findByRole('option', { name: /^Sprint/ }));
     fireEvent.click(await screen.findByText('SPR-9'));
 

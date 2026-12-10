@@ -20,7 +20,7 @@ describe('UndoBar', () => {
     render(<UndoBar />);
 
     expect(await screen.findByText('Stopped MG-12 · 1h 05m')).toBeTruthy();
-    expect(screen.getByText(/Sent in 10 s/)).toBeTruthy();
+    expect(screen.getByText(/Sent in 10s/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
     expect(bridge.api.runUndo).toHaveBeenCalledTimes(1);

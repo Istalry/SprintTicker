@@ -11,6 +11,7 @@ import { InterruptionsToPlace, useInterruptionsToPlace } from '../../components/
 import { syncBadgeLabel } from '../../components/SyncBadge';
 import { useProviderCapabilities } from '../../hooks/useProviderCapabilities';
 import { FlowSettingKey } from '../../../shared/flow-settings';
+import { DISMISS_BUTTON } from '../../components/button-classes';
 
 /** Later (S17): the wrap-up asks again after this long. */
 export const END_DAY_LATER_MINUTES = 15;
@@ -244,7 +245,7 @@ const EndMyDay: React.FC<EndMyDayDialogProps> = ({ onClose, onLater, onEnded, on
 
           <p className="text-[11px] text-text-secondary leading-relaxed">
             {stops ? <>Ending your day stops <span className="font-mono">{stops}</span> (it stays open in {provider}) and sends </> : 'Ending your day sends '}
-            everything on a task after the 10 s undo, like any send. Anything {provider} refuses stays here, and tomorrow says so.
+            everything on a task after the 10s undo, like any send. Anything {provider} refuses stays here, and tomorrow says so.
           </p>
 
           <label className="flex items-start gap-3 p-3 bg-dark-900/60 rounded-lg border border-border-dark cursor-pointer text-xs">
@@ -256,7 +257,7 @@ const EndMyDay: React.FC<EndMyDayDialogProps> = ({ onClose, onLater, onEnded, on
             />
             <span className="text-text-primary">
               <span className="font-semibold text-white">Then shut down the PC</span>, once the undo has passed and {provider} has
-              answered (30 s to cancel).
+              answered (30s to cancel).
             </span>
           </label>
 
@@ -268,7 +269,7 @@ const EndMyDay: React.FC<EndMyDayDialogProps> = ({ onClose, onLater, onEnded, on
             type="button"
             onClick={() => onLater(END_DAY_LATER_MINUTES)}
             data-autofocus
-            className="px-3 py-2 text-xs font-semibold rounded-lg border border-border-dark text-text-secondary hover:text-white"
+            className={DISMISS_BUTTON}
           >
             Remind me in {END_DAY_LATER_MINUTES} min
           </button>

@@ -3,12 +3,13 @@ import { useModal } from '../hooks/useModal';
 import { Pencil } from 'lucide-react';
 import { WorklogDTO } from '../../shared/dtos';
 import { checkWorklogCorrection, WORKLOG_COMMENT_MAX_CHARS, WorklogCorrectionDTO } from '../../shared/worklog-correction';
-import { formatClockTime, formatDayAndTime, formatHoursAndMinutes, formatHoursMinutes, ipcErrorMessage } from '../utils/formatters';
+import { formatHoursMinutes, formatDayAndTime, formatHoursAndMinutes, ipcErrorMessage } from '../utils/formatters';
 import { findOverlaps } from '../../shared/overlap';
 import { ConfirmPanel } from './ConfirmPanel';
 import { closedWeekWarning, isInClosedWeek } from '../../shared/closed-week';
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { SPLIT_MIN_SECONDS } from './SplitWorklogDialog';
+import { DISMISS_BUTTON } from './button-classes';
 
 /** `YYYY-MM-DDTHH:MM` in local time, as a datetime-local input holds it. */
 function toLocalInput(date: Date): string {
@@ -92,7 +93,7 @@ export const EditWorklogModal: React.FC<EditWorklogModalProps> = ({ worklog, mod
   const overlapNote = clash && clashWith && (
     <p role="note" className="text-[11px] text-accent-amber leading-relaxed">
       It overlaps <span className="font-mono">{clashWith.taskKey ?? clashWith.taskId}</span>{' '}
-      {formatClockTime(new Date(clashWith.startedAtUtc))}–{formatClockTime(new Date(Date.parse(clashWith.startedAtUtc) + clashWith.durationSeconds * 1000))}
+      {formatHoursMinutes(new Date(clashWith.startedAtUtc))}–{formatHoursMinutes(new Date(Date.parse(clashWith.startedAtUtc) + clashWith.durationSeconds * 1000))}
       {' '}by {formatHoursAndMinutes(clash.seconds)}. Saved like this, {clash.later.id === worklog.id ? 'this entry' : 'that entry'} waits
       and is not sent to {providerName} until the overlap is fixed.
     </p>
@@ -231,7 +232,7 @@ export const EditWorklogModal: React.FC<EditWorklogModalProps> = ({ worklog, mod
               )}
               <button
                 onClick={onClose}
-                className="px-4 py-2 bg-dark-700 hover:bg-dark-600 text-text-secondary hover:text-white rounded-lg text-xs font-semibold border border-border-dark transition-all"
+                className={DISMISS_BUTTON}
               >
                 Cancel
               </button>

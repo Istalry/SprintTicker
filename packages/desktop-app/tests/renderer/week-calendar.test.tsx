@@ -38,6 +38,22 @@ const block = (key: string) => screen.getByRole('button', { name: new RegExp(`^$
 const day = (name: RegExp) => screen.getByRole('group', { name });
 
 describe('WeekCalendar', () => {
+  it('TopRow_TotalAndAddTime_TheHintUnderTheGrid_ThenTheSelection', async () => {
+    await open();
+    const calendar = screen.getByRole('region', { name: 'The week as a calendar' });
+
+    // 2.1: the row History's day and week share.
+    const top = within(calendar).getByRole('heading', { level: 3 });
+    expect(top.textContent).toBe('1h 30m · 2 tasks · 2 entries');
+    expect(within(top.parentElement!).getByRole('button', { name: '+ Add time' })).toBeTruthy();
+    const hint = within(calendar).getByText(/^Click an empty slot to add time/);
+    expect(day(/^Mon/).compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(block('PF-31'));
+    expect(within(calendar).queryByText(/^Click an empty slot/)).toBeNull();
+    expect(within(calendar).getByText(/^Selected:/)).toBeTruthy();
+  });
+
   it('Running_ShortEntriesBeside_NeverOverIt', async () => {
     // 2.0.2: a 32 s entry was drawn 14 px tall over the running block.
     vi.useFakeTimers({ toFake: ['Date'] });

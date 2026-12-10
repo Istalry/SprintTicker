@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useModal } from '../hooks/useModal';
 import { AlertTriangle } from 'lucide-react';
+import { DISMISS_BUTTON } from './button-classes';
 
 interface ConfirmPanelProps {
   title: string;
@@ -55,7 +56,7 @@ export const ConfirmPanel: React.FC<ConfirmPanelProps> = ({
         type="button"
         data-autofocus
         onClick={onCancel}
-        className="px-4 py-2 bg-dark-700 hover:bg-dark-600 text-text-secondary hover:text-white rounded-lg text-xs font-semibold border border-border-dark transition-all"
+        className={DISMISS_BUTTON}
       >
         {cancelLabel}
       </button>

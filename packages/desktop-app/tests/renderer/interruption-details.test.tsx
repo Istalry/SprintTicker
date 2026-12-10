@@ -70,7 +70,7 @@ describe('the interruption running', () => {
     const bridge = installElectronApi(withProjects);
     render(<InterruptionDetails interruption={RUNNING} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Choose a task…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place…' }));
     fireEvent.click(await screen.findByRole('option', { name: /^Sprint/ }));
     fireEvent.click(await screen.findByText('SPR-9'));
 

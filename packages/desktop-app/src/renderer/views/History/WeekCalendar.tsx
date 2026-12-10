@@ -21,6 +21,8 @@ import { AddTimeStart, toLocalInput } from '../../components/AddTimeDialog';
 import { formatHoursAndMinutes, formatHoursMinutes, formatWeekday } from '../../utils/formatters';
 import { useProviderCapabilities } from '../../hooks/useProviderCapabilities';
 import { describeTimes, PointerDrag, stepOf, useEntryCorrection, useEntryNudge, usePointerDrag } from '../../hooks/useEntryEditing';
+import { ADD_TIME_BUTTON, HistoryHint, HistoryToolbar } from './HistoryFrame';
+import { describeSends } from '../../../shared/day-summary';
 
 /** One hour of the grid, in pixels: a quarter is 12, which a pointer can hit. */
 export const CALENDAR_HOUR_PX = 48;
@@ -179,18 +181,15 @@ export const WeekCalendar: React.FC<{
         }
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-text-secondary">
-          Click an empty slot to add time, or drag over it for its length. Click an entry to select it; drag it to move it, or drag its edges to change its times, in steps of 5 minutes, or 1 with Alt held. Click it again for Correct, Split, Move and Delete.
-        </p>
+      <HistoryToolbar entries={entries} status={entries.length > 0 ? describeSends(entries) : undefined}>
         <button
           type="button"
           onClick={() => onAdd({ dateKey: today >= monday && today <= sunday ? today : monday })}
-          className="px-2.5 py-1 rounded-lg text-xs font-semibold border border-border-dark text-text-secondary hover:text-white hover:border-focus"
+          className={ADD_TIME_BUTTON}
         >
           + Add time
         </button>
-      </div>
+      </HistoryToolbar>
       {correction.problem && <p role="alert" className="text-xs text-accent-red">Not changed: {correction.problem}</p>}
       {actions.moveError && <p role="alert" className="text-xs text-accent-red">Not moved: {actions.moveError}</p>}
 
@@ -350,7 +349,7 @@ export const WeekCalendar: React.FC<{
                         onDropChange={nudges.cancel}
                       >
                         <span className="font-mono font-bold text-text-primary">{log.fromInterruption && <span aria-hidden="true">⚡</span>}{label(log)}</span>{' '}
-                        <span className="text-text-secondary">{log.comment || log.taskTitle}</span>
+                        <span className="text-text-secondary">{log.taskTitle ?? log.comment}</span>
                       </EntryBlock>
                     );
                   })}
@@ -361,6 +360,11 @@ export const WeekCalendar: React.FC<{
         </div>
       </div>
 
+      <HistoryHint>
+        {selectedLog
+          ? <>Selected: <span className="font-mono text-text-primary">{label(selectedLog)}</span> — drag it or its ends; ↑ ↓ move it by 5 minutes, ← → to another day, Shift + ↑ ↓ its end, Alt + ↑ ↓ its start; Enter saves. Click it again for its actions, Delete to delete it, Escape to let go.</>
+          : 'Click an empty slot to add time, or drag over it for its length. Click an entry to select it, then drag it or its ends: 5 minutes a step, 1 with Alt. Click it again for its actions.'}
+      </HistoryHint>
       {overlaps.length > 0 && (
         <section aria-label="Overlaps this week" className="space-y-2 pt-2">
           <h4 className="text-xs font-bold text-accent-amber">Overlaps this week · the later entry is held until one is corrected</h4>
@@ -394,11 +398,6 @@ export const WeekCalendar: React.FC<{
         </section>
       )}
 
-      {selectedLog && (
-        <p className="text-[11px] text-text-secondary">
-          Selected: <span className="font-mono text-text-primary">{label(selectedLog)}</span> — ↑ ↓ move it by 5 minutes, ← → to another day, Shift + ↑ ↓ its end, Alt + ↑ ↓ its start; Enter saves. Click it again for its actions, Delete to delete it, Escape to let go.
-        </p>
-      )}
 
       {actions.dialogs}
       {correction.dialog}

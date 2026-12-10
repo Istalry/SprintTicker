@@ -7,6 +7,7 @@ import { formatHoursAndMinutes, formatHoursMinutes, ipcErrorMessage } from '../u
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { TaskPicker } from './TaskPicker';
 import { ADHOC_PROJECT_ID } from '../../shared/adhoc-project';
+import { DISMISS_BUTTON } from './button-classes';
 
 /** The slider moves by the minute: nobody remembers the second they switched. */
 const SPLIT_STEP_SECONDS = 60;
@@ -122,7 +123,7 @@ export const SplitWorklogDialog: React.FC<SplitWorklogDialogProps> = ({ worklog,
                   <button
                     type="button"
                     onClick={() => setPicking(true)}
-                    className="px-2.5 py-1 rounded-lg border border-border-dark text-text-primary hover:text-white hover:border-focus"
+                    className={`px-2.5 py-1 rounded-lg border border-border-field hover:border-focus ${task || ownTitle !== null ? 'text-white' : 'text-text-secondary'}`}
                   >
                     {task
                       ? <><span className="font-mono font-bold">{task.key}</span> {task.title} ▾</>
@@ -143,7 +144,7 @@ export const SplitWorklogDialog: React.FC<SplitWorklogDialogProps> = ({ worklog,
           {(error || refusal) && <p role="alert" className="text-xs text-accent-red">{error ?? refusal}</p>}
 
           <div className="flex justify-end gap-3">
-            <button type="button" onClick={onClose} className="px-4 py-2 bg-dark-700 text-text-secondary hover:text-white rounded-lg text-xs font-semibold border border-border-dark">
+            <button type="button" onClick={onClose} className={DISMISS_BUTTON}>
               Cancel
             </button>
             <button

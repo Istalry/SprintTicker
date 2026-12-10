@@ -9,6 +9,7 @@ import { formatHoursAndMinutes, formatHoursMinutes, ipcErrorMessage } from '../u
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { TaskPicker } from './TaskPicker';
 import { ADHOC_PROJECT_ID } from '../../shared/adhoc-project';
+import { DISMISS_BUTTON } from './button-classes';
 
 /** What Add time opens on when nothing says otherwise: half an hour. */
 export const ADD_TIME_DEFAULT_SECONDS = 30 * 60;
@@ -245,7 +246,7 @@ const AddTimeForm: React.FC<AddTimeDialogProps & { opening: AddTimeStart }> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-dark-700 hover:bg-dark-600 text-text-secondary hover:text-white rounded-lg text-xs font-semibold border border-border-dark"
+            className={DISMISS_BUTTON}
           >
             Cancel
           </button>

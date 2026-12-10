@@ -46,7 +46,7 @@ export const StartSideEffectsSetting: React.FC = () => {
   // A wait stored by hand that the list does not offer still shows as itself.
   const waits = WAITS.some(w => w.seconds === setting.afterSeconds)
     ? WAITS
-    : [...WAITS, { seconds: setting.afterSeconds, label: `after ${setting.afterSeconds} s` }];
+    : [...WAITS, { seconds: setting.afterSeconds, label: `after ${setting.afterSeconds}s` }];
 
   return (
     <SettingRow

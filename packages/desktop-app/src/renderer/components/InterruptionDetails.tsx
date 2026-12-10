@@ -125,7 +125,7 @@ export const InterruptionDetails: React.FC<{ interruption: RunningInterruptionDT
           </>
         ) : (
           <>
-            <button type="button" className={small} onClick={() => setChoosing(true)}>Choose a task…</button>
+            <button type="button" className={small} onClick={() => setChoosing(true)}><span aria-hidden="true">↳</span> {Verb.PLACE}…</button>
             <span className={label}>or leave it: it waits on Today until placed.</span>
           </>
         )}

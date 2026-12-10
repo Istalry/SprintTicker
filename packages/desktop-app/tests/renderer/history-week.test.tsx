@@ -43,6 +43,18 @@ const visibleText = (element: HTMLElement): string => {
 };
 
 describe("History's week", () => {
+  it('Week_TheSameTopRowAsTheDay_TheHintUnderTheTable', async () => {
+    await weekOpen();
+    const week = screen.getByRole('region', { name: 'The week' });
+
+    // 2.1: the total and the counts on the left, where it stands on the right.
+    const top = within(week).getByRole('heading', { level: 3 });
+    expect(top.textContent).toBe('4h 35m · 6 tasks · 6 entries');
+    expect(top.parentElement!.textContent).toMatch(/All sent, except OPS-4's 20m/);
+    const hint = within(week).getByText("Click a day's total, or a task's cell, to open that day.");
+    expect(within(week).getByRole('table').compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('Calendar_TheSameWeek_AsBlocks_AddTimeOpensItsDialog', async () => {
     installElectronApi({ getWorklogsRange: vi.fn().mockResolvedValue(WEEK) });
     render(<WorklogHistoryView />);

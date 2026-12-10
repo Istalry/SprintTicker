@@ -252,7 +252,7 @@ describe('undoable commands', () => {
   });
 
   // What the Undo bar says beside its button (P15a3, REVIEW-2026-11 C3):
-  // "Sent in 7 s" only when something will be.
+  // "Sent in 7s" only when something will be.
   it('Stop_SaysItWillBeSent', () => {
     runA();
     stopUndoably(deps, renderer, 'Over');

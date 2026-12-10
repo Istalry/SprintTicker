@@ -207,7 +207,7 @@ the next refresh; your settings and credentials stay.
 The main screen. Start a task, and the bar shows it. With nothing running
 the session card offers just **Start a task** and **Interrupt**. While a task
 runs it says **Running** or **Paused**, when its time will be sent -- *sent
-to Jira when you stop, after 10 s to undo*; *kept on this computer, never
+to Jira when you stop, after 10s to undo*; *kept on this computer, never
 sent* for a task of your own; *kept here until Jira is set up* with no
 account yet -- and offers, in one row:
 **Pause** or **Resume**, **■ Stop ▾**, **⚡ Interrupt**, **Switch task**, and
@@ -243,16 +243,17 @@ start, with **Pick another…** for the picker. It goes as soon as anything
 starts -- here, on the bar or on the Stream Deck -- or when you put it
 away with **×**, and does not come back that day.
 
-📋 **Today's entries** are under the session card, newest first, one row
-each: the task, its note, its time, when it started, and where it stands
+📋 **Today's entries** are under the session card, oldest first as in
+History, with the task running last. One row each: the task's key and
+name, its note (or a dash), its time, when it started, and where it stands
 with your provider -- **Sent**, **Waiting to send**, **Waiting to send ·
 overlaps PF-31**, **Not sent**, or **Logged here** for work never sent. **⋯** on a row holds
 **Correct…**, **Split in two…**, **↳ Move…** and **Delete…**, as in History. ⚡ marks time
 that started as an interruption and was placed on its task. The heading
 counts the day -- *6h 05m · 5h 20m sent · 45m to place*: everything done
 today, the session running included, what of it your provider has, and the
-interruptions of today still to place. A long day shows its five newest
-entries; **show all** shows the rest.
+interruptions of today still to place. A long day shows its five latest
+entries; **show all** shows the earlier ones.
 
 **Entries | By task**, at the top right of Today, switches to one line per
 task: its key, its name and project, the day's sum, and *2 entries ▸*,
@@ -263,7 +264,7 @@ opens on the entries every time.
 else, closed or moved on Jira or OpenProject -- keeps running, and your time
 is logged as usual. The task you are timing is checked every minute, so a
 card on Today says so within a minute -- *MG-12 was given to Rin Okada at
-14:32* -- with **Keep timing on it**, **↳ Move my 1h 24m…**, which puts
+14:32* -- with **Keep timing on it**, **↳ Move…**, which puts
 the time so far on the task you pick and goes on timing there, and
 **⇄ Switch task**. SprintTicker asks the provider why, and the panel and the
 mini timer say so: **No longer assigned to you**, **Assigned to Rin**,
@@ -418,7 +419,7 @@ While it runs, the session card says which task waits, and offers:
   interruptions of that run -- Marc, then Ana -- each on its own row, with
   its name to type and its own **Choose a task ▾**. Place the ones you
   chose; **Later** or Escape leaves them to place on Today, with the names
-  you typed. Undo, for 10 s, puts the interruption and the task back as
+  you typed. Undo, for 10s, puts the interruption and the task back as
   they were.
 - ⚡ **Another**: someone else arrives before you got back. The interruption
   ends and the next starts, waiting on the same task. Marc, then Ana, then
@@ -455,7 +456,7 @@ minutes since on the task; **Not now** leaves it paused.
   - **Started now ▾** -- 2, 5 or 10 min ago, when you pressed late. Those
     minutes come off the task that waits, never before it started, so
     nothing counts twice.
-  - **Which task is it for?** -- **Choose a task…**, and its time goes there
+  - **Which task is it for?** -- **↳ Place…**, and its time goes there
     when it ends, sent like any entry; **Later** takes the choice back, and
     it waits to be placed.
 
@@ -691,8 +692,9 @@ and **In Jira** (or OpenProject) -- *what your manager sees*: only what your
 provider holds, so an entry held by an overlap, still sending or refused is
 not in it, and a correction not answered yet still counts its old value.
 A day that differs is amber and says why: *20m held*, *18m to place*,
-*correction waiting*. The line under the sheet names each exception. Click
-a day's total, or a task's time, to open that day. Weekends show when they
+*correction waiting*. The line above the sheet gives the week's total and
+names each exception, as the day's does. Click a day's total, or a task's
+time, to open that day. Weekends show when they
 have time.
 
 🗓️ **The calendar** (**Calendar**, beside **Week**): the same week as
@@ -719,7 +721,9 @@ it, as in a calendar:
 
 Each change is the same as from the rows: Undo on the bar for ten seconds,
 the change sent to your provider, and a question first in a week already
-closed. **+ Add time** is there too, for the keyboard.
+closed. **+ Add time** is there too, for the keyboard, at the top right as
+in the day and the week; what a click or a drag does is written under the
+calendar.
 
 **Export CSV** saves the week as a spreadsheet where you choose: one row per
 entry with its date, start and end in your local time, its length (also in

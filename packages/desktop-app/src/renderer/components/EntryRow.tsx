@@ -32,7 +32,9 @@ const OWN_CLICK = 'button, a, input, textarea, [role="menu"]';
 
 /**
  * One entry (S5, S14): ⚡ for time that started as an interruption, its
- * task, the note the provider shows, where it stands there, and ⋯ for
+ * task's key and title -- as End my day and the week write it, so an
+ * entry reads the same everywhere (2.1) -- the note the provider shows,
+ * or a dash, where it stands there, and ⋯ for
  * Correct, ↳ Move and Delete. Ad-hoc work is renamed from ⋯ when
  * `onRename` is given: a pencil on the note read as a way to edit the
  * entry (2.1). With `onSelect`, a click on the row selects it, and History's
@@ -50,6 +52,8 @@ export const EntryRow: React.FC<{
   // Counted rather than flagged, so each Rename opens the field afresh.
   const [renaming, setRenaming] = useState(0);
   const rename = log.adHoc && onRename && log.taskTitle ? onRename : undefined;
+  // The note alone: ad-hoc work's comment is its name, already in Task.
+  const note = log.comment && log.comment !== log.taskTitle ? log.comment : null;
   const tone = selected
     ? 'bg-select outline outline-1 -outline-offset-1 outline-focus'
     : log.fromInterruption
@@ -61,15 +65,10 @@ export const EntryRow: React.FC<{
       onClick={onSelect ? e => { if (!(e.target as HTMLElement).closest(OWN_CLICK)) onSelect(); } : undefined}
       className={`transition-colors ${onSelect ? 'cursor-pointer' : ''} ${tone}`}
     >
-      <td className={`${ENTRY_CELL} font-mono font-bold text-text-primary whitespace-nowrap`}>
-        <span className="inline-flex items-center gap-1.5">
-          {log.fromInterruption && <span title="Started as an interruption" className="text-accent-amber"><span aria-hidden="true">⚡</span><span className="sr-only">Started as an interruption:</span></span>}
-          {log.taskKey ?? log.taskId}
-          {log.hasTaskPage && <TaskPageButton taskId={log.taskId} taskKey={log.taskKey ?? log.taskId} />}
-        </span>
-      </td>
       <td className={`${ENTRY_CELL} text-text-primary`}>
-        <span className="inline-flex flex-wrap items-center gap-2">
+        <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          {log.fromInterruption && <span title="Started as an interruption" className="text-accent-amber"><span aria-hidden="true">⚡</span><span className="sr-only">Started as an interruption:</span></span>}
+          <span className="font-mono font-bold whitespace-nowrap">{log.taskKey ?? log.taskId}</span>
           {rename && renaming > 0 && log.taskTitle ? (
             <InlineRename
               key={renaming}
@@ -82,10 +81,14 @@ export const EntryRow: React.FC<{
               inputClassName="bg-dark-800 border border-focus rounded px-2 py-0.5 text-white outline-none"
             />
           ) : (
-            log.comment || <span className="text-text-secondary">{log.taskTitle ?? ''}</span>
+            log.taskTitle && <span>{log.taskTitle}</span>
           )}
+          {log.hasTaskPage && <TaskPageButton taskId={log.taskId} taskKey={log.taskKey ?? log.taskId} />}
           {log.unsorted && <span className={TO_PLACE_BADGE} title="An interruption not placed on a task yet.">{StateWord.TO_PLACE}</span>}
         </span>
+      </td>
+      <td className={`${ENTRY_CELL} ${note ? 'text-text-primary' : 'text-text-secondary'}`}>
+        {note ?? <><span aria-hidden="true">—</span><span className="sr-only">No note</span></>}
       </td>
       <td className={`${ENTRY_CELL} font-mono text-text-primary font-bold whitespace-nowrap`}>{formatHoursAndMinutes(log.durationSeconds)}</td>
       <td className={`${ENTRY_CELL} text-xs text-text-secondary font-mono`}>{formatHoursMinutes(new Date(log.startedAtUtc))}</td>

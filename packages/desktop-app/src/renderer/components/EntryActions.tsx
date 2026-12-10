@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { WorklogDTO } from '../../shared/dtos';
 import { closedWeekWarning, isInClosedWeek } from '../../shared/closed-week';
-import { formatClockTime, ipcErrorMessage } from '../utils/formatters';
+import { formatHoursMinutes, ipcErrorMessage } from '../utils/formatters';
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { EditWorklogModal } from './EditWorklogModal';
 import { SPLIT_MIN_SECONDS, SplitWorklogDialog } from './SplitWorklogDialog';
@@ -191,6 +191,6 @@ export const EntryMenu: React.FC<{ log: WorklogDTO; onAction: (action: EntryActi
   providerName = '',
   onRename
 }) => {
-  const name = `${log.taskKey ?? log.taskId} at ${formatClockTime(new Date(log.startedAtUtc))}`;
+  const name = `${log.taskKey ?? log.taskId} at ${formatHoursMinutes(new Date(log.startedAtUtc))}`;
   return <RowMenu name={name} menuName={`Entry ${name}`} items={entryMenuItems(log, onAction, providerName, onRename)} />;
 };
