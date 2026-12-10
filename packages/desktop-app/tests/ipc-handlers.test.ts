@@ -1197,7 +1197,7 @@ describe('IPC handlers', () => {
     });
 
     it('CheckForUpdate_Found_AsksAsTheUser_AndTellsEveryWindow', async () => {
-      const found: UpdateStatusDTO = { status: 'update-available', currentVersion: '9.9.9', latestVersion: '10.0.0', releaseUrl: 'https://github.com/Istalry/SprintTicker/releases/tag/v10.0.0' };
+      const found: UpdateStatusDTO = { status: 'update-available', currentVersion: '9.9.9', latestVersion: '10.0.0', releaseUrl: 'https://github.com/Istalry/SprintTicker/releases/tag/v10.0.0', canInstall: true };
       const checkForUpdate = vi.fn().mockResolvedValue(found);
       build({ updateChecker: { checkForUpdate, isEnabled: () => false, setEnabled: vi.fn() } });
 
@@ -1212,6 +1212,37 @@ describe('IPC handlers', () => {
     it('GetSystemLocale_AnswersWindowsRegionalFormat', async () => {
       // Not the app's locale, which is en-US everywhere once only en-US ships.
       await expect(invoke(IPCChannel.GET_SYSTEM_LOCALE)).resolves.toBe('fr-BE');
+    });
+
+    it('InstallUpdate_InstallsWhatTheLastCheckFound_NeverAVersionAWindowNames', async () => {
+      const found: UpdateStatusDTO = { status: 'update-available', currentVersion: '9.9.9', latestVersion: '10.0.0', releaseUrl: 'https://github.com/Istalry/SprintTicker/releases/tag/v10.0.0', canInstall: true };
+      const restarting: UpdateStatusDTO = { status: 'restarting', currentVersion: '9.9.9', latestVersion: '10.0.0' };
+      const install = vi.fn().mockResolvedValue(restarting);
+      build({ updateInstaller: { install, isBusy: () => false } });
+
+      await expect(invoke(IPCChannel.INSTALL_UPDATE, { latestVersion: '66.6.6' })).resolves.toMatchObject({ status: 'failed' });
+      expect(install).not.toHaveBeenCalled();
+
+      registry.broadcastUpdateStatus(found);
+      await expect(invoke(IPCChannel.INSTALL_UPDATE, { latestVersion: '66.6.6' })).resolves.toEqual(restarting);
+      expect(install).toHaveBeenCalledWith({ latestVersion: '10.0.0', releaseUrl: found.releaseUrl });
+    });
+
+    it('BroadcastUpdateStatus_WhileUpdating_HeldBack_SoTheProgressStays', () => {
+      let busy = true;
+      build({ updateInstaller: { install: vi.fn(), isBusy: () => busy } });
+      const found: UpdateStatusDTO = { status: 'update-available', currentVersion: '9.9.9', latestVersion: '10.0.0', releaseUrl: 'https://github.com/Istalry/SprintTicker/releases/tag/v10.0.0', canInstall: true };
+
+      registry.broadcastUpdateStatus(found);
+      expect(sentOn(IPCChannel.ON_UPDATE_STATUS)).toEqual([]);
+
+      const progress: UpdateStatusDTO = { status: 'downloading', currentVersion: '9.9.9', latestVersion: '10.0.0', percent: 5 };
+      registry.broadcastInstallStatus(progress);
+      expect(sentOn(IPCChannel.ON_UPDATE_STATUS)).toEqual([progress]);
+
+      busy = false;
+      registry.broadcastUpdateStatus(found);
+      expect(sentOn(IPCChannel.ON_UPDATE_STATUS)).toEqual([progress, found]);
     });
 
     it('BroadcastUpdateStatus_ReachesTheRenderer', () => {

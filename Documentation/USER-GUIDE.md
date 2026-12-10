@@ -146,6 +146,7 @@ above the session -- so nobody stops timing because something else is down:
 | **Jira refused your token** | Timing works; the entries wait until you enter a new token -- **Enter a new one** opens Settings › Account. |
 | **No network** | Timing works, the task list is from your last sync, and nothing is lost. |
 | **BUSY Bar unplugged** | Shown after ten seconds without the bar. Your timer keeps running here; the bar shows the current screen when it is back. |
+| **SprintTicker 2.1.0 is available** | **Update and restart** downloads it, sends your waiting time and installs it; SprintTicker closes for about a minute and opens again, with your timer still running. A bar shows the download, then the install. **Later** hides it until the next check. The portable build offers **View release** instead. |
 | **Updated to 1.5.0** | **What's new** opens the release notes; **Not now** puts it away. |
 | **No account yet** | **Connect one** opens Settings › Account; **Not now** puts it away for good. Your own tasks and their time stay as they are. |
 | **Jira refused 1 entry** | *PF-44, 30m: time tracking is off on this issue.* Jira turned that entry down, and asking again would not change its answer, so it is not sent again -- not even after a new token. It stays here, unsent, and Check my week lists it. **↳ Move…** puts it on another task, which sends it there; **Keep off Jira** keeps the time in your history only (Undo takes that back). The entry's ⋯ offers both too. |
@@ -1862,6 +1863,7 @@ are asked to re-enter rather than shown a crash.
 > [!NOTE]
 > **No telemetry, no account, no server**
 >
-> The one outbound request is a daily update check against GitHub, which sends
-> nothing about you and can be turned off in **Settings, General** — turning it off
-> stops the request being made, rather than hiding its result.
+> The one automatic outbound request is a daily update check against GitHub,
+> which sends nothing about you and can be turned off in **Settings, General** —
+> turning it off stops the request being made, rather than hiding its result.
+> The update itself downloads only when you click **Update and restart**.

@@ -156,13 +156,22 @@ jobs:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
 
+      # The app installs an update only when latest.yml carries this key's
+      # signature (update-signature.ts), so a tag build without the secret
+      # fails here rather than shipping a release no copy will install.
+      # package:win above signed nothing: the key is not in its environment.
+      - name: Sign the update
+        shell: bash
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: node scripts/sign-update.js sign packages/desktop-app/dist-electron/latest.yml
+
       # Draft, not published. The assets are unsigned, so SmartScreen will warn
       # on first run -- that is worth a look and a release note before anyone
       # downloads it, rather than appearing automatically.
       #
-      # latest.yml ships with them: it is what electron-updater will read once
-      # there is a certificate to make in-app updates worth having (see
-      # ROADMAP.md §2), and it costs 349 bytes to include now.
+      # latest.yml and its signature ship with them: Update and restart reads
+      # both from the release's folder (ROADMAP.md §2).
       - name: Draft the release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
@@ -170,7 +179,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          assets=(SprintTicker-*-setup.exe SprintTicker-*-portable.exe latest.yml ../../streamdeck-plugin/dist/SprintTicker-StreamDeck-*.streamDeckPlugin)
+          assets=(SprintTicker-*-setup.exe SprintTicker-*-portable.exe latest.yml latest.yml.sig ../../streamdeck-plugin/dist/SprintTicker-StreamDeck-*.streamDeckPlugin)
           # Idempotent: re-running a tag build after a transient failure should
           # replace the assets, not fail because the draft already exists.
           if gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
@@ -193,6 +202,7 @@ jobs:
           path: |
             packages/desktop-app/dist-electron/*.exe
             packages/desktop-app/dist-electron/latest.yml
+            packages/desktop-app/dist-electron/latest.yml.sig
             packages/streamdeck-plugin/dist/SprintTicker-StreamDeck-*.streamDeckPlugin
           retention-days: 14
           if-no-files-found: error

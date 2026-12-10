@@ -59,8 +59,43 @@ describe('UpdateChecker', () => {
       status: 'update-available',
       currentVersion: '1.0.0',
       latestVersion: '1.1.0',
-      releaseUrl: 'https://example.invalid/v1.1.0'
+      releaseUrl: 'https://example.invalid/v1.1.0',
+      canInstall: false
     });
+  });
+
+  it('CheckForUpdate_InstalledBuild_SaysItCanUpdateItself', async () => {
+    const checker = new UpdateChecker('1.0.0', settingsRepo, stubFetch(releaseResponse('v1.1.0')), { canInstall: true });
+
+    const result = await checker.checkForUpdate();
+
+    expect(result).toMatchObject({ status: 'update-available', canInstall: true });
+  });
+
+  it('CheckForUpdate_TestFeed_ReadsItsLatestYml_NeverGitHub', async () => {
+    const fetchFn = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => "version: 1.1.0\nfiles:\n  - url: App-1.1.0-setup.exe\n"
+    }) as unknown as Response) as unknown as typeof globalThis.fetch;
+    const checker = new UpdateChecker('1.0.0', settingsRepo, fetchFn, { canInstall: true, feedUrl: 'http://127.0.0.1:8099' });
+
+    const result = await checker.checkForUpdate();
+
+    expect(vi.mocked(fetchFn).mock.calls[0][0]).toBe('http://127.0.0.1:8099/latest.yml');
+    expect(result).toEqual({
+      status: 'update-available',
+      currentVersion: '1.0.0',
+      latestVersion: '1.1.0',
+      releaseUrl: 'http://127.0.0.1:8099',
+      canInstall: true
+    });
+  });
+
+  it('CheckForUpdate_TestFeedUnreadable_Throws_NeverUpToDate', async () => {
+    const checker = new UpdateChecker('1.0.0', settingsRepo, stubFetch({ ok: false, status: 404 }), { feedUrl: 'http://127.0.0.1:8099' });
+
+    await expect(checker.checkForUpdate()).rejects.toThrow(/update feed/);
   });
 
   it('CheckForUpdate_SameOrOlderRelease_ReportsUpToDate', async () => {

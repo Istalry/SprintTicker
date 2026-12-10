@@ -182,6 +182,47 @@ executable two folders up. `package:win` runs `agent:build` first and
 `verify:packed` runs both against the app it started. Never offer the
 portable build's paths: they are a temporary folder.
 
+**Update and restart installs after the app has gone, and reopens it
+itself** (U, 2026-12-10). Four things about it:
+- **The feed is one release's folder**, a `generic` provider at
+  `releases/download/v<version>`, set just before the download: the
+  `github` provider installs whatever is newest *then*, which may not be
+  the version the banner named. `IpcHandlerRegistry` installs the version
+  the last check found, never one a window sends.
+- **The installer starts only after the teardown.** NSIS kills a running
+  copy about two seconds after it starts, which would leave the bar
+  showing the last frame. So `quitThen` runs the normal will-quit, and the
+  helper waits for this process to exit.
+- **The installer's own relaunch (`--force-run`) never fired** on our
+  assisted installer, and **`powershell.exe` spawned `detached` exits 0 at
+  once and runs nothing** (no console). So `update-relaunch.ts` writes a
+  script beside the download, `cmd /c start` runs it, and it shows an
+  *Installing* window, runs the installer silently, and starts the app
+  again with its own switches. Its transcript, `install-update.log`, sits
+  beside it. **Administrator rights are asked when the app's folder is not
+  writable**, probed by writing a file (`folderNeedsElevation`), never by
+  the path: the installer lets the user pick both the folder and "for all
+  users", and Node's `access(W_OK)` reads only the read-only attribute.
+  The installer finds the folder itself, from the registry's
+  `InstallLocation`; a custom folder was measured updating in place.
+- **An update installs only if its `latest.yml` is signed with the release
+  key** (`update-signature.ts`, Ed25519): checked before the download, and
+  the downloaded file held to the SHA-512 it signed. electron-updater's own
+  check is the hash from the same release, which an attacker who swaps the
+  installer swaps too. **Never change `UPDATE_PUBLIC_KEY`** except in a
+  release signed with the old key: every installed copy would refuse
+  every update after it. The private key is the user's alone
+  (`~/.sprintticker-keys/update-signing.pem` and the `UPDATE_SIGNING_KEY`
+  secret); never print it, read it into a log, or commit it.
+  `sign-update.js` reads the public key from that one source line, and
+  `verify:packed` fails an unsigned build.
+- **`--update-feed=<url>` is the test feed**, loopback `http://` only. An
+  end-to-end test needs a packed build under another `appId` and
+  `productName`, launched through `explorer.exe` (the agent's shell is in
+  an MSIX container) with `MOCK_HARDWARE=true` and its own
+  `--local-api-port`, or the relaunch collides with the user's app on
+  39123. Sign the test feed's `latest.yml` with `sign-update.js sign`.
+
 **Git LFS is mandatory.** `Animations/` and `packages/desktop-app/build/icon.png`
 are LFS objects. Cloning without LFS leaves them as ~130-byte pointer files, and
 `package:win` will happily build an installer with a broken icon and no

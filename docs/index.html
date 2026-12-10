@@ -679,6 +679,10 @@
       <td align="left">Shown after ten seconds without the bar. Your timer keeps running here; the bar shows the current screen when it is back.</td>
       </tr>
       <tr>
+      <td align="left"><strong>SprintTicker 2.1.0 is available</strong></td>
+      <td align="left"><strong>Update and restart</strong> downloads it, sends your waiting time and installs it; SprintTicker closes for about a minute and opens again, with your timer still running. A bar shows the download, then the install. <strong>Later</strong> hides it until the next check. The portable build offers <strong>View release</strong> instead.</td>
+      </tr>
+      <tr>
       <td align="left"><strong>Updated to 1.5.0</strong></td>
       <td align="left"><strong>What&#39;s new</strong> opens the release notes; <strong>Not now</strong> puts it away.</td>
       </tr>
@@ -2462,9 +2466,10 @@
       are asked to re-enter rather than shown a crash.</p>
       <div class="note"><span class="label">No telemetry, no account, no server</span>
       <p></p>
-      <p>The one outbound request is a daily update check against GitHub, which sends
-      nothing about you and can be turned off in <strong>Settings, General</strong> — turning it off
-      stops the request being made, rather than hiding its result.</p>
+      <p>The one automatic outbound request is a daily update check against GitHub,
+      which sends nothing about you and can be turned off in <strong>Settings, General</strong> —
+      turning it off stops the request being made, rather than hiding its result.
+      The update itself downloads only when you click <strong>Update and restart</strong>.</p>
       </div>
     </section>
 
@@ -4086,7 +4091,7 @@
       <code>isValidDeviceHost</code> live.</p>
       <hr>
       <h3 id="architecture-testing">8. Testing</h3>
-      <p>Vitest, 4151 tests across 207 files, in two projects: <code>main</code> in Node for
+      <p>Vitest, 4255 tests across 211 files, in two projects: <code>main</code> in Node for
       <code>src/main</code> and <code>src/shared</code>, and <code>renderer</code> in jsdom for React smoke tests
       (<code>tests/renderer/</code>). The renderer&#39;s tests mount every view against a mock
       bridge typed as the whole <code>IElectronAPI</code>, so bridge drift fails the typecheck.
@@ -4646,7 +4651,7 @@
       </tr>
       <tr>
       <td align="left">Updates</td>
-      <td align="left"><code>updates:check</code>, <code>updates:get-enabled</code>, <code>updates:set-enabled</code>, <code>updates:open-release-page</code>, <code>updates:on-status</code></td>
+      <td align="left"><code>updates:check</code>, <code>updates:get-enabled</code>, <code>updates:set-enabled</code>, <code>updates:open-release-page</code>, <code>updates:on-status</code>. <code>updates:install</code> (Update and restart) installs the version the last check found, never one the window names; it answers <code>downloading</code> at once and reports through <code>updates:on-status</code>: <code>downloading</code> with <code>percent</code>, then <code>restarting</code>, or <code>install-failed</code> with <code>reason</code>. <code>update-available</code> carries <code>canInstall</code>, false on the portable build and in development</td>
       </tr>
       <tr>
       <td align="left">App</td>

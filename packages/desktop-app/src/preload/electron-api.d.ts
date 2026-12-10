@@ -335,6 +335,8 @@ export interface IElectronAPI {
 
   // Updates
   checkForUpdate: () => Promise<UpdateStatusDTO>;
+  /** Update and restart: the release the last check found. Progress arrives through \`onUpdateStatus\`. */
+  installUpdate: () => Promise<UpdateStatusDTO>;
   /** Windows' regional format (`en-BE`, `fr-FR`); times are formatted in it. */
   getSystemLocale: () => Promise<string>;
 

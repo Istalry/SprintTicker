@@ -160,6 +160,26 @@ ABI and LFS failures in this repository have historically only appeared there.
       secret. Signing in CI now means an HSM signing service and a custom
       `signtool` step, which is a further reason this is not a two-secret
       change.
+  - [x] **Reopened, and shipped: update in one click** (2026-12-10, plan
+    U in [PLAN-2.1.md](Documentation/PLAN-2.1.md)). The reasoning above was
+    never measured, and the measurement disagreed with it:
+    - A file `electron-updater` downloads carries no Mark of the Web, so
+      SmartScreen never inspects it; the per-user installer ran silently with
+      no UAC prompt. Measured on 2026-12-10 by updating a packed, unsigned test
+      build to the next one, three times, with Smart App Control off. A
+      per-machine install asks for administrator rights, by design.
+    - The download happens only on the user's click, from the folder of the
+      release the check found (a `generic` feed). The check stays the only
+      automatic request.
+    - **Signed without a certificate.** `latest.yml` is signed with an
+      Ed25519 release key (`scripts/sign-update.js`, Node's own crypto, no
+      dependency); the app checks that signature before downloading, then
+      holds the installer to the SHA-512 it signed. Without it, whoever could
+      replace a release's installer could replace `latest.yml` beside it, and
+      every copy would install their file silently. The idea is gitgud's
+      (Tauri's minisign-signed updates), read on 2026-12-10.
+    - The installer's `--force-run` relaunch never fired, so a PowerShell
+      helper the app starts as it exits runs the installer and reopens the app.
   - `nsis.differentialPackage` is **off** deliberately. Differential updates
     need a signed, published baseline to diff against; against unsigned draft
     releases the blockmap is dead weight in every artifact. Turn it on with the
@@ -1382,15 +1402,17 @@ Ordered; each says what has to be true first.
   [PLAN-2.1.md](Documentation/PLAN-2.1.md). **History editing is done**
   (2026-12-10), not released: the day's strip edits an entry as the
   calendar does, with handles, a shared selection with the table, drags on
-  five minutes (one with Alt), a live time label and arrow keys. **Left:**
-  the update popup and one-click install, which reopens the 2026-09-09
-  decision under §2 and starts with measuring SmartScreen (U0).
+  five minutes (one with Alt), a live time label and arrow keys. **Updates
+  in one click are done** too (2026-12-10), not released: **Update and
+  restart** downloads, sends the queue, installs and reopens the app, which
+  reopened the 2026-09-09 decision under §2 once U0 measured no SmartScreen
+  prompt.
 
 ## Test coverage: 80/70 reached on the honest metric
 
 **Done**, as of the Jira provider, and raised again since. The suite measures
-**93.5 statements / 87.22 branches / 94.12 functions / 95.88 lines across 4200
-tests in 207 files** (2026-12-10, with History's one way of editing an entry), and the floor is
+**93.24 statements / 87.15 branches / 93.76 functions / 95.64 lines across 4255
+tests in 211 files** (2026-12-10, with signed updates in one click), and the floor is
 ratcheted to 92 / 85 / 90 / 93.5.
 
 It read 80/70 once before, until `@vitest/coverage-v8` 1 became 5 and AST-aware

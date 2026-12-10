@@ -55,6 +55,13 @@ interface GitHubRelease {
   html_url?: string;
 }
 
+export interface UpdateCheckerOptions {
+  /** An installed build, which Update and restart can replace. False for the portable build and `pnpm dev`. */
+  canInstall?: boolean;
+  /** A loopback folder holding a `latest.yml`, read in place of GitHub (`update-feed.ts`, U5). */
+  feedUrl?: string | null;
+}
+
 /**
  * Asks GitHub whether a newer release exists, and reports honestly when it
  * could not find out.
@@ -69,6 +76,8 @@ export class UpdateChecker {
   private readonly _currentVersion: string;
   private readonly _settingsRepo: SettingsRepository;
   private readonly _fetch: typeof globalThis.fetch;
+  private readonly _canInstall: boolean;
+  private readonly _feedUrl: string | null;
 
   /**
    * `fetch` is injected so tests never reach the network, and the version is
@@ -78,7 +87,8 @@ export class UpdateChecker {
   constructor(
     currentVersion: string,
     settingsRepo: SettingsRepository,
-    fetchFn: typeof globalThis.fetch = globalThis.fetch
+    fetchFn: typeof globalThis.fetch = globalThis.fetch,
+    options: UpdateCheckerOptions = {}
   ) {
     if (!currentVersion) throw new ArgumentNullException('currentVersion');
     if (!settingsRepo) throw new ArgumentNullException('settingsRepo');
@@ -86,6 +96,8 @@ export class UpdateChecker {
     this._currentVersion = currentVersion;
     this._settingsRepo = settingsRepo;
     this._fetch = fetchFn;
+    this._canInstall = options.canInstall ?? false;
+    this._feedUrl = options.feedUrl ?? null;
   }
 
   /** Whether the user has left the check enabled. */
@@ -111,6 +123,8 @@ export class UpdateChecker {
     if (!options.manual && !this.isEnabled()) {
       return { status: 'disabled', currentVersion: this._currentVersion };
     }
+
+    if (this._feedUrl) return this.checkFeed(this._feedUrl);
 
     let response: Response;
     try {
@@ -148,15 +162,35 @@ export class UpdateChecker {
       throw new UpdateCheckError('The latest release carries no tag name.');
     }
 
+    return this.compared(latestVersion, release.html_url || 'https://github.com/Istalry/SprintTicker/releases/latest');
+  }
+
+  private compared(latestVersion: string, releaseUrl: string): UpdateStatusDTO {
     if (compareSemver(latestVersion, this._currentVersion) <= 0) {
       return { status: 'up-to-date', currentVersion: this._currentVersion };
     }
-
     return {
       status: 'update-available',
       currentVersion: this._currentVersion,
       latestVersion,
-      releaseUrl: release.html_url || 'https://github.com/Istalry/SprintTicker/releases/latest'
+      releaseUrl,
+      canInstall: this._canInstall
     };
+  }
+
+  /** The test feed's `latest.yml`: its `version:` line is all the check needs. */
+  private async checkFeed(feedUrl: string): Promise<UpdateStatusDTO> {
+    let text: string;
+    try {
+      const response = await this._fetch(`${feedUrl}/latest.yml`, { signal: AbortSignal.timeout(UPDATE_CHECK_TIMEOUT_MS) });
+      if (!response.ok) throw new Error(`the feed returned ${response.status}`);
+      text = await response.text();
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      throw new UpdateCheckError(`Could not read the update feed: ${reason}`);
+    }
+    const version = /^version:\s*['"]?([^\s'"]+)/m.exec(text)?.[1];
+    if (!version) throw new UpdateCheckError('The update feed names no version.');
+    return this.compared(version, feedUrl);
   }
 }

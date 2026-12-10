@@ -1,11 +1,10 @@
 /**
- * Tuning for the update check.
+ * Tuning for the update check and Update and restart.
  *
- * The check is a notification, not an installer. Builds are unsigned, so every
- * automatic update would re-trigger SmartScreen and some would be blocked
- * outright -- an in-app download would be a worse route than the manual one it
- * replaced. See ROADMAP.md §2; this becomes a real updater the day there is a
- * certificate, not before.
+ * The check only tells; nothing is downloaded before the user's click (U,
+ * 2026-12-10). The builds are unsigned: an installer the app downloads
+ * itself carries no "downloaded from the internet" mark, which is what
+ * SmartScreen reads -- measured for U0, see ROADMAP.md §2.
  */
 
 /**
@@ -44,3 +43,11 @@ export const UPDATE_CHECK_STARTUP_DELAY_MS = 30_000;
  * rate limits.
  */
 export const UPDATE_CHECK_INTERVAL_MS = 86_400_000; // 24 hours
+
+/**
+ * How long Update and restart lets `app.exit` take before ending the
+ * process itself. The installer waits for this process to be gone, and
+ * once, measured on 2026-12-10, the app stayed up after its teardown with
+ * the database closed -- until a timer tripped on it.
+ */
+export const UPDATE_INSTALL_EXIT_FALLBACK_MS = 3_000;

@@ -83,8 +83,9 @@ sync, and End my day; add a bar later and nothing is lost.
 ## 🚫 What this is not
 
 - Not a team or multi-user product. No server, no account, no telemetry. The one
-  request it makes is an update check against GitHub, which sends nothing about
-  you and can be turned off — see [Updates](#-updates).
+  requests it makes are an update check against GitHub, which sends nothing
+  about you and can be turned off, and the update's download when you click
+  **Update and restart** — see [Updates](#-updates).
 - Not a general BUSY Bar SDK. It speaks enough of the device's HTTP API to do
   its own job; the device's own documentation is the reference.
 - Not signed. Releases are built by CI and attached to a GitHub Release, but
@@ -457,27 +458,46 @@ installed build uses `%APPDATA%\SprintTicker\sprintticker.db`.
 
 ## 🔄 Updates
 
-The app checks GitHub for a newer release and tells you when one exists. It does
-not download or install anything: builds are unsigned, so every automatic update
-would re-trigger SmartScreen and some would be blocked outright, which is a worse
-route than the manual one it would replace. Installing over the previous version
-is safe — the database lives in `userData` and an installer does not touch it.
+**An installed SprintTicker updates itself in one click.** When a newer
+release exists, a banner says so. **Update and restart** downloads it, checks
+it, sends your waiting time, and installs it; the app closes for about a
+minute and opens again on the new version. **Later** hides the banner until the
+next check. Nothing downloads before that click.
 
-**This is the app's only outbound connection.** One request to
+What the click does, in order:
+
+1. Checks the release's signature: `latest.yml` must be signed with the
+   project's release key, or nothing is downloaded. Then downloads the
+   installer, with a progress bar in the banner and the header's **Update**
+   panel, and checks it against the SHA-512 that signed file names.
+2. Waits for any 10-second Undo to end and sends what is queued, for at most
+   30 seconds; anything left waits for the next start.
+3. Quits the normal way: the bar is handed back and the Stream Deck closed.
+4. A small window, *Installing SprintTicker 2.1.0*, shows while the installer
+   runs silently; the app then opens again. A running session keeps running.
+
+The **portable** build cannot replace itself, so its banner keeps **View
+release**, and you download the new version by hand. An install in a folder
+you chose updates in that folder. An install for every user asks Windows for
+administrator rights once, at the install. A failed update says why, with
+**Try again** and **View release**.
+
+**Two outbound connections, both disclosed.** The check is one request to
 `api.github.com` thirty seconds after launch and once a day after that, sending
 nothing but the request itself — no identifier, no usage data, no telemetry.
-Turn it off under **Settings → General → Check for updates**, which stops the
-automatic request being made rather than hiding its result. **Check now** still
-asks when you click it, and what it finds reaches the banner and the header's
-**Update** as the daily check does.
+The download goes to `github.com`'s release files, and only on your click.
+Turn the check off under **Settings → General → Check for updates**, which
+stops the automatic request rather than hiding its result. **Check now** still
+asks when you click it.
 
 A check that fails says so. It never reports "up to date" when it could not find
 out; the previous updater claimed to check and never did, and was deleted for it
 (audit F-18).
 
-**Notify-and-install-by-hand is the finished design, not a placeholder.** An
-in-app installer needs a code-signing certificate to be an improvement rather
-than a regression, and buying one is a deliberate no — see
+**Unsigned builds update without warnings.** The file the updater downloads
+carries no "downloaded from the internet" mark, so SmartScreen does not
+inspect it, and a per-user install needs no administrator rights. Measured on
+2026-12-10 by updating a packed test build to the next one; see
 [ROADMAP.md](ROADMAP.md) §2.
 
 ---
@@ -511,7 +531,7 @@ pnpm test
 pnpm test:coverage
 ```
 
-`pnpm test` runs 4200 tests across 207 files for the app -- the main and shared
+`pnpm test` runs 4255 tests across 211 files for the app -- the main and shared
 process code, plus the renderer's views mounted in jsdom (the renderer is not
 counted in coverage) -- then the animation studio's 117 across 6 files, the
 Stream Deck plugin's 320 across 8, and the AI agent client's 24 in 1;
@@ -571,6 +591,20 @@ pnpm --filter @sprintticker/desktop-app package:installer
 
 ```bash
 pnpm --filter @sprintticker/desktop-app package:portable
+```
+
+**A release needs its update signed.** `package:win` signs
+`dist-electron/latest.yml` into `latest.yml.sig` with the release key, and
+`verify:packed` fails without it: an installed copy refuses an update whose
+signature does not match the public key in `update-signature.ts`. The key is
+read from `UPDATE_SIGNING_KEY` (the PEM itself, as CI's secret),
+`UPDATE_SIGNING_KEY_FILE`, or `~/.sprintticker-keys/update-signing.pem`.
+Without one, `package:win` builds anyway and warns that the build cannot be
+released; CI's tag build fails instead.
+
+```bash
+node scripts/sign-update.js sign packages/desktop-app/dist-electron/latest.yml
+node scripts/sign-update.js verify packages/desktop-app/dist-electron/latest.yml
 ```
 
 > [!WARNING]
@@ -801,9 +835,9 @@ you want a copy.
   nothing there.
 - **Two remote task providers**: OpenProject and Jira Cloud. Anything else means
   writing an adapter against `ITaskProvider`.
-- **Builds are unsigned**, so SmartScreen warns on first run and in-app updates
-  stay notification-only. Both follow from a deliberate decision not to buy a
-  code-signing certificate; see [ROADMAP.md](ROADMAP.md) §2.
+- **Builds are unsigned**, so SmartScreen warns on the first install. An
+  update from inside the app was measured asking nothing (2026-12-10); see
+  [ROADMAP.md](ROADMAP.md) §2.
 
 ---
 

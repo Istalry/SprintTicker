@@ -72,10 +72,15 @@ import { DeviceConfigDTO, ScheduleSettingsDTO } from '../shared/dtos';
 import { normalizeScheduleSettings } from '../shared/schedule-defaults';
 import { FlowSettingKey, readCloseToTray, readStartSideEffects } from '../shared/flow-settings';
 import { UpdateChecker } from './updater/update-checker';
+import { UpdateInstaller } from './updater/update-installer';
+import { electronUpdaterBackend } from './updater/electron-updater-backend';
+import { releaseFeedUrl, updateFeedFrom } from './updater/update-feed';
+import { readSignedRelease } from './updater/update-signature';
+import { PromptOutlet } from './windows/prompt-outlet';
 import { LaunchAtLoginService, launchedHidden } from './services/launch-at-login';
 import { ShortcutService } from './services/shortcut-service';
 import { COLOR_THEME_KEY, DEFAULT_COLOR_THEME, isColorThemeId } from '../shared/color-theme';
-import { UPDATE_CHECK_INTERVAL_MS, UPDATE_CHECK_STARTUP_DELAY_MS } from './updater/update-constants';
+import { UPDATE_CHECK_INTERVAL_MS, UPDATE_CHECK_STARTUP_DELAY_MS, UPDATE_INSTALL_EXIT_FALLBACK_MS } from './updater/update-constants';
 
 let mainWindow: BrowserWindow | null = null;
 let dbConnection: DatabaseConnection | null = null;
@@ -103,6 +108,11 @@ let presenceMonitor: PresenceMonitor | null = null;
 let forgottenSessionService: ForgottenSessionService | null = null;
 let updateChecker: UpdateChecker | null = null;
 let updateCheckTimer: NodeJS.Timeout | null = null;
+let updateInstaller: UpdateInstaller | null = null;
+/** Set by Update and restart: run in place of exiting, once the quit's teardown is done. */
+let installUpdateAfterQuit: (() => void) | null = null;
+/** A toast for an update found while the window is hidden. */
+let updateOutlet: PromptOutlet | null = null;
 let miniWindowManager: MiniWindowManager | null = null;
 let pickerWindowManager: PickerWindowManager | null = null;
 let providerEventService: ProviderEventService | null = null;
@@ -430,6 +440,7 @@ async function startApplication(): Promise<void> {
     toasts
   });
   contextScheduleService.setPromptOutlet(promptOutlet);
+  updateOutlet = promptOutlet;
 
   presenceMonitor = new PresenceMonitor(settingsRepo, () => powerMonitor.getSystemIdleTime());
   forgottenSessionService = new ForgottenSessionService(engine, settingsRepo, presenceMonitor, () => mainWindow);
@@ -499,7 +510,28 @@ async function startApplication(): Promise<void> {
 
   // Reads its own version rather than being told one, so a packaged build and
   // a dev run cannot disagree about what is installed.
-  updateChecker = new UpdateChecker(app.getVersion(), settingsRepo);
+  // An installed build replaces itself; the portable one cannot, nor `pnpm
+  // dev`, which keep View release. `--update-feed` is a packaged test's local
+  // folder (update-feed.ts, U5).
+  const updateFeed = updateFeedFrom(process.argv);
+  const canInstallUpdates = app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE;
+  updateChecker = new UpdateChecker(app.getVersion(), settingsRepo, globalThis.fetch, {
+    canInstall: canInstallUpdates,
+    feedUrl: updateFeed
+  });
+  updateInstaller = new UpdateInstaller({
+    backend: electronUpdaterBackend({ execPath: process.execPath, args: process.argv.slice(1) }),
+    readSigned: feedUrl => readSignedRelease(feedUrl),
+    currentVersion: app.getVersion(),
+    canInstall: canInstallUpdates,
+    feedUrlFor: version => updateFeed ?? releaseFeedUrl(version),
+    publish: status => ipcRegistry?.broadcastInstallStatus(status),
+    drainOnce: () => (ipcRegistry ? ipcRegistry.drainQueueOnce() : Promise.resolve(false)),
+    quitThen: then => {
+      installUpdateAfterQuit = then;
+      app.quit();
+    }
+  });
 
   // Starting with Windows. Brought up to date while still enabled: an entry
   // from an earlier version opened the window at every login.
@@ -713,6 +745,7 @@ async function startApplication(): Promise<void> {
     providerManager,
     syncWorker: engine.getSyncWorker(),
     updateChecker,
+    updateInstaller: updateInstaller ?? undefined,
     launchAtLogin,
     shortcuts: shortcutService,
     webhookServer
@@ -866,6 +899,8 @@ app.on('window-all-closed', () => {
  * being up to date, and the updater this replaces was deleted for blurring
  * exactly that line (audit F-18).
  */
+let announcedUpdate: string | null = null;
+
 function scheduleUpdateChecks(): void {
   const runCheck = async (): Promise<void> => {
     if (!updateChecker) return;
@@ -874,6 +909,15 @@ function scheduleUpdateChecks(): void {
       const status = await updateChecker.checkForUpdate();
       if (status.status === 'update-available') {
         console.log(`[Main] Update available: ${status.latestVersion} (running ${status.currentVersion}).`);
+        // Once per version, and only while the window is hidden: the banner
+        // says it otherwise, and nothing takes the focus (CLAUDE.md §5).
+        if (announcedUpdate !== status.latestVersion) {
+          announcedUpdate = status.latestVersion;
+          updateOutlet?.announce({
+            title: `SprintTicker ${status.latestVersion} is available`,
+            body: status.canInstall ? 'Open SprintTicker to update and restart.' : 'Open SprintTicker to view the release.'
+          });
+        }
       }
       ipcRegistry?.broadcastUpdateStatus(status);
     } catch (err) {
@@ -922,6 +966,11 @@ app.on('will-quit', event => {
   undoService?.dispose();
   // Synchronously too: Windows keeps a chord until the process lets go of it.
   shortcutService?.dispose();
+  // Its icon timer reads the session from the database every few seconds;
+  // left running, it threw on the closed database while an update's quit
+  // was still exiting (2026-12-10).
+  trayManager?.destroy();
+  trayManager = null;
 
   void (async () => {
     try {
@@ -986,6 +1035,19 @@ app.on('will-quit', event => {
     } catch (err) {
       console.error('[Main] Error during shutdown:', err);
     } finally {
+      const install = installUpdateAfterQuit;
+      if (install) {
+        // Update and restart: the helper that installs starts only now,
+        // after the bar is handed back, and waits for this process to exit.
+        try {
+          install();
+        } catch (err) {
+          // The app still exits: it is torn down, and the next start offers the update again.
+          console.error('[Main] Could not start the update installer:', err);
+        }
+        // The installer waits for this process: it must end.
+        setTimeout(() => process.exit(0), UPDATE_INSTALL_EXIT_FALLBACK_MS);
+      }
       app.exit(0);
     }
   })();

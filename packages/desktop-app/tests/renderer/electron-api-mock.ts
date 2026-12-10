@@ -322,6 +322,7 @@ export function createElectronApiMock(overrides: Partial<IElectronAPI> = {}): El
     exportDiagnosticLogs: vi.fn().mockResolvedValue(true),
 
     checkForUpdate: vi.fn().mockResolvedValue({ status: 'up-to-date', currentVersion: '1.1.0' }),
+    installUpdate: vi.fn().mockResolvedValue({ status: 'restarting', currentVersion: '1.1.0', latestVersion: '1.2.0' }),
     getSystemLocale: vi.fn().mockResolvedValue('en-US'),
     toggleMiniWindow: vi.fn().mockResolvedValue(true),
     isMiniWindowOpen: vi.fn().mockResolvedValue(false),

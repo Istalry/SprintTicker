@@ -301,6 +301,7 @@ const electronAPI: IElectronAPI = {
 
   // Updates. Notification only -- nothing here downloads or installs.
   checkForUpdate: () => ipcRenderer.invoke(IPCChannel.CHECK_FOR_UPDATE),
+  installUpdate: () => ipcRenderer.invoke(IPCChannel.INSTALL_UPDATE),
   getSystemLocale: () => ipcRenderer.invoke(IPCChannel.GET_SYSTEM_LOCALE),
 
   // Mini timer

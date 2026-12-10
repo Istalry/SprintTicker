@@ -10,7 +10,7 @@ Two independent pieces of work, planned on 2026-12-10. Each can ship on its own.
 | Part | Where it stands |
 |---|---|
 | H, History editing | **Done** (2026-12-10), H1-H5, not released. Your answers are under "Your decisions". |
-| U, Updates | Draft for discussion: nothing built; U0 waits for your go. |
+| U, Updates | **Done** (2026-12-10), U0-U6, not released. Your answers and what changed from the plan are under "Your decisions" and "As built". |
 
 ---
 
@@ -135,6 +135,15 @@ That reasoning was never measured. An updater downloads with Node, not a browser
 3. **When to download:** only on the click, as you described? Or in the background, so the click only installs and restarts?
 4. **Skip this version:** keep it, or only Later?
 5. **The portable build:** keep **View release**, or drop the portable build when installs update themselves?
+
+### As built (2026-12-10)
+
+- **U0:** no SmartScreen, no Mark of the Web on the download, no UAC prompt for the per-user install. Smart App Control was off on this machine. A per-machine install was not measured; its installer asks for administrator rights by design.
+- **Decisions:** `electron-updater`, bundled by Vite (a devDependency, so nothing new ships in `dependencies`); download on the click; **Later** only; the portable build keeps **View release**.
+- **The popup is the existing banner**, with **Update and restart**, a progress bar and an error state. The header's Status panel shows the same bar. No release notes are shown; **View release** opens them.
+- **The installer's own relaunch never fired** (`--force-run`, measured twice). So the app writes a PowerShell helper beside the download and starts it as it exits: the helper waits for the app to end, shows a small *Installing* window, runs the installer silently, and starts the app again with its own switches. It starts the old version if the install failed.
+- **Signed updates** (added 2026-12-10, after reading how gitgud does it): `latest.yml` is signed with an Ed25519 release key, and the app refuses a release whose signature does not match, before downloading anything, and a download whose SHA-512 is not the signed one. Measured: a release signed with another key was refused with nothing downloaded; the correctly signed one installed and reopened.
+- **U5:** a packed test build updated itself to the next from a feed on localhost (`--update-feed`), on its own app id and profile; the last runs reopened on the new version. **A per-user install in a folder chosen at install** updated in that folder and reopened from it, with nothing written to the default folder. **The portable build** showed **Later** and **View release** only, and refused an install asked through the bridge without downloading anything. An install for every user was not measured: the app asks for administrator rights when it cannot write to its own folder, wherever that is. Session restore after the update was not tested separately: the new version reopens the database as any restart does.
 
 ---
 

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useMenu } from '../hooks/useMenu';
 import { ChevronDown, CircleCheck, CircleAlert, Clock3, Download } from 'lucide-react';
 import { DeviceStatusDTO, NotificationLogEntryDTO, SyncQueueSnapshotDTO, UpdateStatusDTO } from '../../shared/dtos';
+import { UpdateProgress } from './UpdateProgress';
 import { StatusRow, statusHeaderWord, statusRows, worstRow } from '../utils/status-summary';
 import { formatClockTime } from '../utils/formatters';
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
@@ -162,6 +163,7 @@ const StatusRowItem: React.FC<{
       <div className="min-w-0 flex-1">
         <div className={`text-xs font-semibold ${tone}`}>{row.title}</div>
         <div className="text-xs text-text-secondary">{row.detail}</div>
+        {row.updating && <UpdateProgress status={row.updating} className="mt-2" />}
       </div>
       {row.id === 'sending' && row.severity !== 'ok' && (
         <button type="button" onClick={onTryNow} className="shrink-0 rounded border border-border-dark px-2 py-1 text-xs text-text-primary hover:bg-dark-700">

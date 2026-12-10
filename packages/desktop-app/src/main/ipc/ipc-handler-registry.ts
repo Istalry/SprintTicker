@@ -48,6 +48,7 @@ import type { PickerWindowController } from '../windows/picker-window-manager';
 import { DEVICE_CONFIG_SETTING_KEY, DEFAULT_DEVICE_CONFIG, isValidDeviceHost } from '../../shared/device-constants';
 import { OfflineSyncWorker } from '../sync/offline-sync-worker';
 import { UpdateChecker } from '../updater/update-checker';
+import { FoundUpdate, UpdateInstaller } from '../updater/update-installer';
 import { LaunchAtLoginService } from '../services/launch-at-login';
 import { COLOR_THEME_KEY, DEFAULT_COLOR_THEME, isColorThemeId } from '../../shared/color-theme';
 import { ShortcutService } from '../services/shortcut-service';
@@ -147,6 +148,8 @@ export interface IPCHandlerRegistryDeps {
   providerManager?: ProviderManager;
   syncWorker?: OfflineSyncWorker;
   updateChecker?: UpdateChecker;
+  /** Update and restart. None in tests that do not need it. */
+  updateInstaller?: UpdateInstaller;
   /** Starting with Windows; without it, the switch reads unavailable. */
   launchAtLogin?: LaunchAtLoginService;
   shortcuts?: ShortcutService;
@@ -187,6 +190,9 @@ function isManualWorklog(value: unknown): value is ManualWorklogDTO {
 
 export class IPCHandlerRegistry {
   private updateChecker?: UpdateChecker;
+  private updateInstaller?: UpdateInstaller;
+  /** What the last check found: Update and restart installs that, never a version a window names. */
+  private lastFoundUpdate: FoundUpdate | null = null;
   private launchAtLogin?: LaunchAtLoginService;
   private shortcuts?: ShortcutService;
   private engine: TimeTrackingEngine;
@@ -257,6 +263,7 @@ export class IPCHandlerRegistry {
     this.providerManager = providerManager;
     this.syncWorker = syncWorker;
     this.updateChecker = updateChecker;
+    this.updateInstaller = deps.updateInstaller;
     this.launchAtLogin = launchAtLogin;
     this.shortcuts = shortcuts;
     // Bound to the settings repository's connection rather than the
@@ -308,12 +315,7 @@ export class IPCHandlerRegistry {
     this.systemAutomationService = systemAutomationService || new SystemAutomationService();
     this.undo = deps.undo;
     this.endDayShutdown = new EndDayShutdown({
-      drainOnce: async () => {
-        if (!this.syncWorker) return false;
-        await this.syncWorker.processPendingQueue();
-        // Still due within the undo window: sends held for it, not stuck ones.
-        return this.worklogRepo.getPendingQueueItems(new Date(Date.now() + UNDO_WINDOW_MS).toISOString()).length > 0;
-      },
+      drainOnce: () => this.drainQueueOnce(),
       scheduleShutdown: () => this.systemAutomationService.scheduleShutdown(),
       abortShutdown: () => this.systemAutomationService.abortShutdown(),
       isShutdownPending: () => this.systemAutomationService.isShutdownPending()
@@ -1515,9 +1517,8 @@ export class IPCHandlerRegistry {
       }
     });
 
-    // 12. Update Handlers. A notification only: nothing is downloaded or
-    // installed, because unsigned builds re-trigger SmartScreen on every
-    // update and some are blocked outright. See ROADMAP.md §2.
+    // 12. Update Handlers. The check only tells; INSTALL_UPDATE, the user's
+    // click, downloads and restarts (U, 2026-12-10). See ROADMAP.md §2.
     ipcMain.handle(IPCChannel.CHECK_FOR_UPDATE, async (): Promise<UpdateStatusDTO> => {
       const currentVersion = app.getVersion();
       if (!this.updateChecker) {
@@ -1540,6 +1541,14 @@ export class IPCHandlerRegistry {
       // header's Update.
       this.broadcastUpdateStatus(status);
       return status;
+    });
+
+    ipcMain.handle(IPCChannel.INSTALL_UPDATE, async (): Promise<UpdateStatusDTO> => {
+      const currentVersion = app.getVersion();
+      if (!this.updateInstaller || !this.lastFoundUpdate) {
+        return { status: 'failed', currentVersion, reason: 'No update found yet. Check again.' };
+      }
+      return this.updateInstaller.install(this.lastFoundUpdate);
     });
 
     ipcMain.handle(IPCChannel.GET_SYSTEM_LOCALE, async (): Promise<string> => app.getSystemLocale());
@@ -1753,8 +1762,30 @@ export class IPCHandlerRegistry {
    * runs on a timer owned by main, so it needs a way in, but nothing outside
    * this class should be choosing arbitrary channels.
    */
+  /** A check's answer. Held back while an update downloads or restarts, which it would cover on the screen. */
   public broadcastUpdateStatus(status: UpdateStatusDTO): void {
+    if (status.status === 'update-available') {
+      this.lastFoundUpdate = { latestVersion: status.latestVersion, releaseUrl: status.releaseUrl };
+    }
+    if (this.updateInstaller?.isBusy()) return;
     this.broadcast(IPCChannel.ON_UPDATE_STATUS, status);
+  }
+
+  /** Update and restart's own progress. */
+  public broadcastInstallStatus(status: UpdateStatusDTO): void {
+    this.broadcast(IPCChannel.ON_UPDATE_STATUS, status);
+  }
+
+  /**
+   * One pass over the provider queue, for End my day's shutdown and an
+   * update's restart: sends what is due, and answers whether anything is
+   * still held -- by the undo window, not by an overlap or a backoff, which
+   * no wait would end.
+   */
+  public async drainQueueOnce(): Promise<boolean> {
+    if (!this.syncWorker) return false;
+    await this.syncWorker.processPendingQueue();
+    return this.worklogRepo.getPendingQueueItems(new Date(Date.now() + UNDO_WINDOW_MS).toISOString()).length > 0;
   }
 
   /**

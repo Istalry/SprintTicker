@@ -49,6 +49,30 @@ async function verifyPackedApp() {
     }
   }
 
+  // Update and restart (U4): electron-updater reads app-update.yml from the
+  // app's resources and refuses to start without it, and the release's
+  // latest.yml names the installer it downloads and its SHA-512. Either one
+  // missing only shows when a user clicks, on the version after this one.
+  const updateConfig = path.join(path.dirname(exePath), 'resources', 'app-update.yml');
+  if (!fs.existsSync(updateConfig)) {
+    console.error(`[VERIFY ERROR] The updater's configuration is not in the build: ${updateConfig}`);
+    process.exit(1);
+  }
+  const latest = path.resolve(path.dirname(exePath), '..', 'latest.yml');
+  const latestText = fs.existsSync(latest) ? fs.readFileSync(latest, 'utf8') : '';
+  const setupName = (latestText.match(/^path:\s*(.+)$/m) || [])[1];
+  if (!setupName || !/^SprintTicker-.*-setup\.exe$/.test(setupName.trim()) || !/^sha512:\s*\S+/m.test(latestText)
+      || !fs.existsSync(path.resolve(path.dirname(exePath), '..', setupName.trim()))) {
+    console.error(`[VERIFY ERROR] latest.yml does not name this build's installer and its hash: ${latest}`);
+    process.exit(1);
+  }
+  // Signed with the release key, or no installed copy will take this update.
+  const unsigned = require('./sign-update').verifyFile(latest);
+  if (unsigned) {
+    console.error(`[VERIFY ERROR] The update is not signed: ${unsigned}. Run node scripts/sign-update.js sign with the key.`);
+    process.exit(1);
+  }
+
   console.log(`========================================================`);
   console.log(` [VERIFY] Launching packed binary: ${exePath}`);
   console.log(`========================================================`);

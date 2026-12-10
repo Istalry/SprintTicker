@@ -215,8 +215,10 @@ export enum IPCChannel {
   // Diagnostics
   EXPORT_DIAGNOSTIC_LOGS = 'diagnostics:export-logs',
 
-  // Updates. A notification only -- nothing is downloaded or installed.
+  // Updates. Nothing is downloaded before INSTALL_UPDATE, the user's click.
   CHECK_FOR_UPDATE = 'updates:check',
+  /** Update and restart: downloads the release the last check found, then restarts into it. */
+  INSTALL_UPDATE = 'updates:install',
   /**
    * Windows' regional format, e.g. `en-BE` or `fr-FR`, for formatting times.
    *

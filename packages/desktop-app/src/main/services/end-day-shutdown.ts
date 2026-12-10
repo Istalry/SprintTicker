@@ -1,9 +1,10 @@
 import { ArgumentNullException } from '../../shared/dtos';
+import { drainQueue, QUEUE_DRAIN_POLL_MS, QUEUE_DRAIN_TIMEOUT_MS } from './queue-drain';
 
 /** How long End my day waits for the provider before shutting down anyway, entries kept. */
-export const END_DAY_DRAIN_TIMEOUT_MS = 30_000;
+export const END_DAY_DRAIN_TIMEOUT_MS = QUEUE_DRAIN_TIMEOUT_MS;
 /** Between two passes over the queue while it drains. */
-export const END_DAY_DRAIN_POLL_MS = 1_000;
+export const END_DAY_DRAIN_POLL_MS = QUEUE_DRAIN_POLL_MS;
 
 export interface EndDayShutdownDeps {
   /**
@@ -46,20 +47,13 @@ export class EndDayShutdown {
   /** Drains the queue, then shuts down -- unless cancelled meanwhile. Resolves when it has done either. */
   public async start(): Promise<'scheduled' | 'cancelled' | 'failed'> {
     const generation = ++this._generation;
-    const deadline = this._now() + END_DAY_DRAIN_TIMEOUT_MS;
-    for (;;) {
-      let waiting = true;
-      try {
-        waiting = await this._deps.drainOnce();
-      } catch (err) {
-        // A failed pass is the provider not answering: the deadline still holds.
-        console.warn('[EndDayShutdown] A pass over the queue failed:', err);
-      }
-      if (generation !== this._generation) return 'cancelled';
-      if (!waiting || this._now() >= deadline) break;
-      await this._wait(END_DAY_DRAIN_POLL_MS);
-      if (generation !== this._generation) return 'cancelled';
-    }
+    const drained = await drainQueue({
+      drainOnce: this._deps.drainOnce,
+      stillWanted: () => generation === this._generation,
+      now: this._now,
+      wait: this._wait
+    });
+    if (drained === 'cancelled') return 'cancelled';
     const scheduled = await this._deps.scheduleShutdown();
     if (generation !== this._generation) {
       // Cancelled while Windows was being asked: take it back.

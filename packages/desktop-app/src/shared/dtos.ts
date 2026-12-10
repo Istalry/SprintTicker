@@ -950,7 +950,14 @@ export type UpdateStatusDTO =
       currentVersion: string;
       latestVersion: string;
       releaseUrl: string;
-    };
+      /** Whether this copy can update itself: an installed build. The portable one and \`pnpm dev\` cannot. */
+      canInstall: boolean;
+    }
+  /** Update and restart was pressed: the installer is on its way. */
+  | { status: 'downloading'; currentVersion: string; latestVersion: string; percent: number }
+  /** Downloaded and checked; the app is sending what is queued, then quits into the installer. */
+  | { status: 'restarting'; currentVersion: string; latestVersion: string }
+  | { status: 'install-failed'; currentVersion: string; latestVersion: string; releaseUrl: string; reason: string };
 
 /**
  * Outcome of a provider projects/tasks sync pass.

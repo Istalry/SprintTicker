@@ -17,6 +17,8 @@ export interface StatusRow {
   detail: string;
   /** The word the header shows when this row is the worst. */
   headerWord: string;
+  /** An update on its way: the row shows its progress bar. */
+  updating?: Extract<UpdateStatusDTO, { status: 'downloading' | 'restarting' }>;
 }
 
 /** What the panel reads, each from an existing source. */
@@ -108,6 +110,25 @@ export function statusRows(inputs: StatusInputs): StatusRow[] {
       severity: 'info',
       title: `Version ${inputs.update.latestVersion} is out`,
       detail: `You have ${inputs.update.currentVersion}.`,
+      headerWord: 'Update'
+    });
+  }
+  if (inputs.update?.status === 'downloading' || inputs.update?.status === 'restarting') {
+    rows.push({
+      id: 'update',
+      severity: 'info',
+      title: `Updating to ${inputs.update.latestVersion}`,
+      detail: 'Your timer keeps running; your time is sent before the restart.',
+      headerWord: 'Updating',
+      updating: inputs.update
+    });
+  }
+  if (inputs.update?.status === 'install-failed') {
+    rows.push({
+      id: 'update',
+      severity: 'waiting',
+      title: `Could not update to ${inputs.update.latestVersion}`,
+      detail: `${inputs.update.reason} Try again from the banner, or download it from the release page.`,
       headerWord: 'Update'
     });
   }

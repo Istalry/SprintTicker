@@ -17,13 +17,30 @@ within a week or so; there is no SLA, and no bounty.
 Worth knowing before you assess it, because two of these look alarming and are
 intentional.
 
-### An outbound update check
+### An outbound update check, and a download on request
 
 The app asks `api.github.com` for this project's latest release, thirty seconds
 after launch and once a day thereafter. The request carries no identifier and no
-usage data, and the response is only compared against the running version — it
-is never downloaded or executed. It can be turned off in **Device Diagnostics →
-Updates**, which stops the request rather than hiding its result.
+usage data. It can be turned off in **Settings → General → Check for updates**,
+which stops the request rather than hiding its result.
+
+**Update and restart** downloads an installer, and only on the user's click:
+
+- From one release's folder on `github.com`
+  (`releases/download/v<version>/`), the version the check found, never "the
+  newest" at the time of the download.
+- **Signed.** The release's `latest.yml` must carry an Ed25519 signature
+  (`latest.yml.sig`) by the project's release key; the app holds the public
+  key and checks it before downloading anything. The installer downloaded must
+  then match the SHA-512 the signed file names. So replacing a release's files
+  is not enough to have them installed: that takes the private key too, which
+  lives in the repository's `UPDATE_SIGNING_KEY` secret and on the
+  maintainer's machine. The installers themselves carry no Authenticode
+  signature (no certificate).
+- Run silently, after the app has quit, by a PowerShell helper the app writes
+  beside the download; the helper then starts the app again.
+- `--update-feed=<url>` points the app at another feed for testing, and is
+  accepted only for `http://` on a loopback address.
 
 The release URL the renderer may ask the main process to open is checked against
 this repository's own prefix before `shell.openExternal` sees it. An

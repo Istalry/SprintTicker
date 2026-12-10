@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { StatusPanel } from '../../src/renderer/components/StatusPanel';
 import { statusHeaderWord, statusRows, StatusInputs } from '../../src/renderer/utils/status-summary';
 import { CONNECTED_DEVICE, installElectronApi } from './electron-api-mock';
@@ -109,5 +109,28 @@ describe('StatusPanel', () => {
 
     expect(await screen.findByText('Slack: Marc Dubois')).toBeTruthy();
     expect(screen.queryByText('Poll ok')).toBeNull();
+  });
+
+  it('Updating_HeaderSaysSo_TheRowShowsTheProgressBar', async () => {
+    const bridge = installElectronApi();
+    render(<StatusPanel device={CONNECTED_DEVICE} onOpenSettings={() => undefined} />);
+    act(() => bridge.emit('onUpdateStatus', { status: 'downloading', currentVersion: '1.4.0', latestVersion: '1.5.0', percent: 42 }));
+
+    fireEvent.click(await screen.findByRole('button', { name: /Updating/ }));
+
+    const bar = await screen.findByRole('progressbar', { name: 'Updating to SprintTicker 1.5.0' });
+    expect(bar.getAttribute('aria-valuenow')).toBe('42');
+    expect(screen.getByText('Step 1 of 2')).toBeTruthy();
+
+    act(() => bridge.emit('onUpdateStatus', { status: 'restarting', currentVersion: '1.4.0', latestVersion: '1.5.0' }));
+    expect(screen.getByText('Step 2 of 2')).toBeTruthy();
+  });
+
+  it('UpdateFailed_RowSaysWhy_NotAllGood', () => {
+    const rows = statusRows(inputs({ update: { status: 'install-failed', currentVersion: '1.4.0', latestVersion: '1.5.0', releaseUrl: 'https://example.invalid', reason: 'offline' } }));
+    const row = rows.find(r => r.id === 'update');
+    expect(row?.title).toBe('Could not update to 1.5.0');
+    expect(row?.detail).toContain('offline');
+    expect(statusHeaderWord(rows)).toBe('Update');
   });
 });

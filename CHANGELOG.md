@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+- **Update in one click.** When a new version is out, **Update and
+  restart** downloads it, sends your waiting time, and installs it:
+  SprintTicker closes for about a minute and opens again on the new version,
+  with your timer still running. A progress bar shows the download and the
+  install, in the banner and in the header's **Update** panel. **Later**
+  hides the banner until the next check. Nothing downloads before you click;
+  the portable build keeps **View release**. Every update is signed: the app
+  installs only a release signed with the project's key.
+
 ### Changed
 
 - **One clear next step on a card.** The card for a task that left your
