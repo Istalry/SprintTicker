@@ -9,8 +9,8 @@ Two independent pieces of work, planned on 2026-12-10. Each can ship on its own.
 
 | Part | Where it stands |
 |---|---|
-| H, History editing | **Done** (2026-12-10), H1-H5, not released. Your answers are under "Your decisions". |
-| U, Updates | **Done** (2026-12-10), U0-U6, not released. Your answers and what changed from the plan are under "Your decisions" and "As built". |
+| H, History editing | **Done** (2026-12-10), H1-H5, in 2.1.0. Your answers are under "Your decisions". |
+| U, Updates | **Done** (2026-12-10), U0-U6, in 2.1.0. Your answers and what changed from the plan are under "Your decisions" and "As built". |
 
 ---
 

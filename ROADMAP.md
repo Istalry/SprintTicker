@@ -1399,11 +1399,11 @@ Ordered; each says what has to be true first.
 
 - **One way to edit an entry in History; updates in one click** (the
   user's feedback, 2026-12-10). The plan and the user's answers are
-  [PLAN-2.1.md](Documentation/PLAN-2.1.md). **History editing is done**
-  (2026-12-10), not released: the day's strip edits an entry as the
+  [PLAN-2.1.md](Documentation/PLAN-2.1.md). Both ship in **2.1.0**.
+  **History editing is done** (2026-12-10): the day's strip edits an entry as the
   calendar does, with handles, a shared selection with the table, drags on
   five minutes (one with Alt), a live time label and arrow keys. **Updates
-  in one click are done** too (2026-12-10), not released: **Update and
+  in one click are done** too (2026-12-10), signed with the release key: **Update and
   restart** downloads, sends the queue, installs and reopens the app, which
   reopened the 2026-09-09 decision under §2 once U0 measured no SmartScreen
   prompt.
