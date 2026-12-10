@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { AccountSettings } from './AccountSettings';
 import { WorkdaySettings } from './WorkdaySettings';
@@ -12,6 +12,7 @@ import { SettingButton, SettingRow, SettingsList, SettingSwitch } from '../../co
 import { UpdateCheckSetting } from '../../components/UpdateNotice';
 import {
   SETTINGS_GROUPS,
+  SettingsEntry,
   SettingsGroupId,
   SHOW_DEVELOPER_KEY,
   searchSettings,
@@ -35,12 +36,21 @@ export function readShowDeveloper(): boolean {
   }
 }
 
+/** How long a row the search opened stays lit. */
+const FOUND_MS = 2000;
+/** A group's rows may wait on a read: look for the row this often, this many times. */
+const FIND_EVERY_MS = 100;
+const FIND_TRIES = 15;
+
 /**
  * Settings, in six groups (S19–S24): a side list, a search box, one page per
- * group, each a page of rows (P16).
+ * group, each a page of rows (P16). A result opens its group *at its row*,
+ * scrolled to, lit and focused (2.1): it used to open the group's top and
+ * leave the row to be found again. Enter opens the first result.
  */
 export const SettingsPage: React.FC<SettingsPageProps> = ({ group, onGroupChange, hasBar, onRunSetup }) => {
   const [query, setQuery] = useState('');
+  const [found, setFound] = useState<string | null>(null);
   const [showDeveloper, setShowDeveloperState] = useState<boolean>(readShowDeveloper);
 
   const setShowDeveloper = (value: boolean): void => {
@@ -58,6 +68,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ group, onGroupChange
   const results = searchSettings(query, showDeveloper);
   const title = SETTINGS_GROUPS.find(g => g.id === current)?.label ?? 'Settings';
 
+  const open = (entry: SettingsEntry): void => {
+    onGroupChange(entry.group);
+    setQuery('');
+    setFound(entry.label);
+  };
+
+  useEffect(() => {
+    if (!found) return undefined;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = (): void => {
+      const row = Array.from(document.querySelectorAll<HTMLElement>('[data-setting]')).find(el => el.dataset.setting === found);
+      if (!row) {
+        tries += 1;
+        if (tries < FIND_TRIES) timer = setTimeout(look, FIND_EVERY_MS);
+        return;
+      }
+      row.dataset.found = 'true';
+      row.scrollIntoView?.({ block: 'center' });
+      row.querySelector<HTMLElement>('button, input, select, textarea')?.focus({ preventScroll: true });
+      timer = setTimeout(() => { delete row.dataset.found; }, FOUND_MS);
+    };
+    look();
+    return () => { if (timer) clearTimeout(timer); };
+  }, [found, current]);
+
   return (
     <div className="flex gap-6 max-w-6xl">
       <nav aria-label="Settings groups" className="w-52 shrink-0 space-y-3">
@@ -67,6 +103,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ group, onGroupChange
             type="search"
             value={query}
             onChange={e => setQuery(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && results.length > 0) open(results[0]); }}
             placeholder="Search settings"
             aria-label="Search settings"
             className="min-w-0 flex-1 bg-transparent text-xs text-text-primary placeholder:text-text-muted focus:outline-none"
@@ -80,7 +117,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ group, onGroupChange
               <li key={`${entry.group}-${entry.label}`}>
                 <button
                   type="button"
-                  onClick={() => { onGroupChange(entry.group); setQuery(''); }}
+                  onClick={() => open(entry)}
                   className="w-full rounded-lg px-3 py-2 text-left text-xs text-text-primary hover:bg-dark-700"
                 >
                   {entry.label}
@@ -95,7 +132,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ group, onGroupChange
               <li key={g.id}>
                 <button
                   type="button"
-                  onClick={() => onGroupChange(g.id)}
+                  onClick={() => { setFound(null); onGroupChange(g.id); }}
                   aria-current={g.id === current ? 'page' : undefined}
                   className={`w-full rounded-lg px-3 py-2 text-left text-sm transition-colors ${
                     g.id === current ? 'bg-select text-text-primary' : 'text-text-secondary hover:bg-dark-700 hover:text-text-primary'

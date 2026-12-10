@@ -88,7 +88,7 @@ describe('Bar health in Desk devices', () => {
     render(<DeviceSettings />);
 
     const row = await screen.findByRole('group', { name: 'Bar health' });
-    fireEvent.click(within(row).getByRole('button', { name: 'Open…' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Show' }));
 
     expect(screen.getByRole('group', { name: /Inputs from the bar in the last minute/ })).toBeTruthy();
   });

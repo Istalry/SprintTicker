@@ -153,8 +153,11 @@ above the session -- so nobody stops timing because something else is down:
 
 Six groups, each one page, with a search box above them that finds a setting
 by its name or by the name it used to have -- *sync queue*, *priority*,
-*ceremonies*, *wrap-up*. Each is a page of rows: a name, one sentence and its control
-at the right -- a switch that says **On** or **Off**, a menu or a button:
+*ceremonies*, *wrap-up*. A result, or **Enter** for the first, opens its group
+at its row, outlined for a moment. Each is a page of rows: a name, one sentence and its control
+at the right -- a switch that says **On** or **Off**, a menu or a button. A
+button with a chevron (**Show ▾**, **Change ▾**) opens more of the row in
+place and says **Close** once open; one with **…** opens a dialog or a window:
 
 | Group | Holds |
 | :--- | :--- |
@@ -163,7 +166,7 @@ at the right -- a switch that says **On** or **Off**, a menu or a button:
 | **My workday** | working days, the stand-up and its task, lunch, the end of day, when your week closes, how long each reminder waits, a timer left running overnight, the pause that starts a new entry |
 | **Desk devices** | the bar's line (where it answers, firmware, battery, brightness; Use without a bar), task key color, when nothing runs, Windows notifications on the bar, what the bar shows first, the connection; the Stream Deck's line. Without a bar, one line with Add |
 | **Data** | export the logs; AI agents; erase everything on this computer |
-| **Developer** | hidden until **Show developer tools**, in General: the bar remote, the display debugger, test notifications, the notification listener, the bar's health -- each behind **Open**, one at a time |
+| **Developer** | hidden until **Show developer tools**, in General: the bar remote, the display debugger, test notifications, the notification listener, the bar's health -- each behind **Show**, one at a time |
 
 The developer tools act on the real app -- the bar remote and the display
 debugger's Pause, Stop, Lunch and Away on your real timer and mode -- and
@@ -892,7 +895,7 @@ review* runs, or the OpenProject statuses, read from it with **Read the
 states from OpenProject** -- the key for tasks of your own, and every entry
 waiting to send.
 
-**OpenProject notifications**, behind **Choose…**, turns what happens on your work packages
+**OpenProject notifications**, behind **Choose**, turns what happens on your work packages
 into Windows notifications: assigned to you, a mention, a comment, a status
 change, a date alert. Tick the ones you want. Clicking a notification opens the
 work package in your browser. With a bar, they can go there too, as a banner
@@ -1171,7 +1174,7 @@ Which applications may reach the bar: the **Windows notifications on the
 bar** row of **Desk devices**, with a bar. Its switch turns the mirroring on
 or off. Windows must let SprintTicker read its notifications: until it does,
 the row says *Windows access needed* and **Grant access** opens the page in
-Windows' settings; the row notices once you come back. **Choose apps…** opens
+Windows' settings; the row notices once you come back. **Choose apps** opens
 the list of apps known. **Nothing is mirrored until you allow it.**
 
 <p align="center">
@@ -1222,7 +1225,7 @@ Notification text is redacted from logs and the diagnostics export. Launch with
 
 ### ⚡ Settings: Desk devices, What the bar shows first
 
-What the display shows when several things want it: **Open…** on its row
+What the display shows when several things want it: **Show** on its row
 of **Desk devices**, with a bar. Every row has a level; the highest holds
 the bar. The arrows beside a row move its level by 10 and the list sorts
 itself again; type a level from 1 to 100 to place it exactly.
@@ -1273,7 +1276,7 @@ and screen, drawn through the real renderer -- is under **Developer**, once
   <img src="../docs/images/app-device.png" width="80%" alt="Desk devices: connected on USB, task key color, when nothing runs, Windows notifications, what the bar shows first, connection, and the Stream Deck's line">
 </p>
 
-**Connection**, behind **Change…**, sets the address the app dials and, if
+**Connection**, behind **Change**, sets the address the app dials and, if
 your device needs one, an API token:
 
 - 🌐 **Device address.** Defaults to `10.0.4.20`, which is where the bar answers
@@ -1358,8 +1361,8 @@ capitals, and two shortcuts cannot share one. Avoid Ctrl+Alt without Shift
 on AZERTY and other layouts where it is AltGr, or the shortcut takes a
 character you type -- its row says so. If you had turned the Interrupt
 shortcut on or off before, your choice stays.
-- **"Not active: another app holds it"** means Windows gave that chord to
-  another app first. Choose another; SprintTicker tries yours again at its
+- **"Not active: another app holds it"**, with the switch reading
+  **Taken**, means Windows gave that chord to another app first. Choose another; SprintTicker tries yours again at its
   next start.
 - **Nothing happens in an app run as administrator.** Windows does not pass
   a shortcut to SprintTicker while such a window has the focus.
@@ -1826,7 +1829,7 @@ the device accepts printable ASCII only. Emoji do not render.
 ### 📭 No notification from OpenProject or Jira
 
 - **Is it switched on, for that kind?** **Settings, Account** › OpenProject (or
-  Jira) notifications › **Choose…**. **Send a test notification**: if it says it was sent and nothing
+  Jira) notifications › **Choose**. **Send a test notification**: if it says it was sent and nothing
   appeared, the cause is on the Windows side.
 - **Windows may be holding it.** Do Not Disturb, Focus, or SprintTicker turned
   off in Windows Settings › System › Notifications all hide toasts without

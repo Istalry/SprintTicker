@@ -27,6 +27,12 @@
   **↳ Place…** for an interruption and **↳ Move…** for an entry, wherever it
   is offered. Clock times read 09:45, without seconds, outside the logs;
   seconds are written *10s*, as durations are.
+- **Settings**: a button that opens more of its row in place has a chevron
+  and says what it does (**Show**, **Change**, **Choose apps**), never
+  *Open…* or *Show…*, whose **…** now always means a dialog or a window. A
+  shortcut another app holds reads **Taken** in amber, not *On*. A search
+  result, or Enter for the first, opens its group at its row, outlined for
+  a moment.
 - **History's Day, Week and Calendar share one frame**: the total and the
   counts on the left, where they stand and **+ Add time** on the right, and
   one line of help under the strip, the sheet or the calendar.

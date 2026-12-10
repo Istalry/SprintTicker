@@ -105,7 +105,7 @@ describe('Settings · Desk devices', () => {
   it('Notifications_ChooseApps_AppChoiceSavesTheWholeSettings', async () => {
     const bridge = installElectronApi();
     render(<DeviceSettings />);
-    fireEvent.click(await ready('Choose apps…'));
+    fireEvent.click(await ready('Choose apps'));
     const discord = await screen.findByRole('group', { name: 'Discord' });
 
     fireEvent.click(within(discord).getByRole('button', { name: 'High priority' }));
@@ -119,7 +119,7 @@ describe('Settings · Desk devices', () => {
   it('Notifications_HideTextAndForget_EachSaved', async () => {
     const bridge = installElectronApi();
     render(<DeviceSettings />);
-    fireEvent.click(await ready('Choose apps…'));
+    fireEvent.click(await ready('Choose apps'));
     const slack = await screen.findByRole('group', { name: 'Slack' });
 
     fireEvent.click(within(slack).getByRole('checkbox', { name: /Hide the message text/ }));
@@ -136,7 +136,7 @@ describe('Settings · Desk devices', () => {
   it('Notifications_TestAnApp_SendsATestNotification', async () => {
     const bridge = installElectronApi();
     render(<DeviceSettings />);
-    fireEvent.click(await ready('Choose apps…'));
+    fireEvent.click(await ready('Choose apps'));
 
     fireEvent.click(within(await screen.findByRole('group', { name: 'Slack' })).getByRole('button', { name: 'Test Slack' }));
 
@@ -146,12 +146,12 @@ describe('Settings · Desk devices', () => {
   it('Notifications_TurnedOff_SavesAndHidesTheApps', async () => {
     const bridge = installElectronApi();
     render(<DeviceSettings />);
-    await ready('Choose apps…');
+    await ready('Choose apps');
 
     fireEvent.click(screen.getByRole('switch', { name: 'Show Windows notifications on the bar' }));
 
     expect(screen.getByText('Off: nothing from Windows reaches the bar.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Choose apps…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Choose apps' })).toBeNull();
     await waitFor(() => expect(bridge.api.saveNotificationSettings).toHaveBeenCalledWith(expect.objectContaining({ enableListener: false })),
       { timeout: AUTO_SAVE_DELAY_MS * 3 });
   });
@@ -161,7 +161,7 @@ describe('Settings · Desk devices', () => {
     render(<DeviceSettings />);
 
     const controls = await screen.findByRole('group', { name: 'Bar controls' });
-    fireEvent.click(within(controls).getByRole('button', { name: 'Show…' }));
+    fireEvent.click(within(controls).getByRole('button', { name: 'Show' }));
 
     expect(within(controls).getByText('Pause twice')).toBeTruthy();
     expect(within(controls).getByText('Wheel turn')).toBeTruthy();
@@ -174,7 +174,7 @@ describe('Settings · Desk devices', () => {
     render(<DeviceSettings />);
 
     const row = await screen.findByRole('group', { name: 'What the bar shows first' });
-    fireEvent.click(within(row).getByRole('button', { name: 'Open…' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Show' }));
 
     expect(await screen.findByText(/The list is the order the display goes by/)).toBeTruthy();
   });
@@ -182,7 +182,7 @@ describe('Settings · Desk devices', () => {
   it('Connection_SaveAndReconnect_SendsTheDraftOnce', async () => {
     const bridge = installElectronApi();
     render(<DeviceSettings />);
-    fireEvent.click(await ready('Change…'));
+    fireEvent.click(await ready('Change'));
     const address = within(row('Connection')).getByLabelText('Address');
     const save = screen.getByRole('button', { name: 'Save and reconnect' }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
@@ -198,7 +198,7 @@ describe('Settings · Desk devices', () => {
   it('Connection_AddressWithAPath_RefusedBeforeSaving', async () => {
     installElectronApi();
     render(<DeviceSettings />);
-    fireEvent.click(await ready('Change…'));
+    fireEvent.click(await ready('Change'));
 
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'http://10.0.4.21/api' } });
 
@@ -209,7 +209,7 @@ describe('Settings · Desk devices', () => {
   it('Connection_BackToUsbDefault_PutsTheDefaultBack', async () => {
     installElectronApi({ getDeviceConfig: vi.fn().mockResolvedValue({ ...DEFAULT_DEVICE_CONFIG, ipAddress: '192.168.1.40' }) });
     render(<DeviceSettings />);
-    fireEvent.click(await ready('Change…'));
+    fireEvent.click(await ready('Change'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to USB default' }));
 
@@ -219,7 +219,7 @@ describe('Settings · Desk devices', () => {
   it('Connection_NotificationTiming_SavedWithTheNotificationSettings', async () => {
     const bridge = installElectronApi();
     render(<DeviceSettings />);
-    fireEvent.click(await ready('Change…'));
+    fireEvent.click(await ready('Change'));
 
     fireEvent.change(screen.getByRole('combobox', { name: 'How long a notification stays' }), { target: { value: '20' } });
 

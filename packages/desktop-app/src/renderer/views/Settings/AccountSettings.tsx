@@ -8,9 +8,7 @@ import { SyncQueuePanel } from '../../components/SyncQueuePanel';
 import { DoneStatePerProject } from '../../components/DoneStatePerProject';
 import { ProviderEventsSection } from '../../components/ProviderEventsSection';
 import { StartSideEffectsSetting } from '../../components/StartSideEffectsSetting';
-import {
-  SETTING_SELECT_CLASS, SettingButton, SettingProblem, SettingRow, SettingsList
-} from '../../components/SettingRow';
+import { SETTING_SELECT_CLASS, SettingButton, SettingProblem, SettingRow, SettingsList, SettingDisclosure } from '../../components/SettingRow';
 import { providerEventKindsFor } from '../../../shared/provider-events';
 import { useProviderCapabilities } from '../../hooks/useProviderCapabilities';
 import { serverUrlProblem } from '../../../shared/custom-server';
@@ -297,9 +295,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ hasBar = true 
                   {refreshing ? 'Refreshing…' : 'Refresh now'}
                 </SettingButton>
               )}
-              <SettingButton tone="ghost" aria-expanded={changingAccount} onClick={() => setChangingAccount(open => !open)}>
-                {remote && !site ? 'Set up' : 'Change account'}
-              </SettingButton>
+              <SettingDisclosure tone="ghost" open={changingAccount} onToggle={() => setChangingAccount(open => !open)} label={remote && !site ? 'Set up' : 'Change account'} />
             </>
           }
         >
@@ -432,9 +428,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ hasBar = true 
             title={`${name} notifications`}
             description="Assigned, mentioned, comments: as a Windows notification, on the bar, or both."
             control={
-              <SettingButton aria-expanded={choosingNotifications} onClick={() => setChoosingNotifications(open => !open)}>
-                Choose…
-              </SettingButton>
+              <SettingDisclosure open={choosingNotifications} onToggle={() => setChoosingNotifications(open => !open)} label="Choose" />
             }
           >
             {choosingNotifications && (

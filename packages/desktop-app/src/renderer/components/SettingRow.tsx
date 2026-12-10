@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
 
 /**
  * Settings as rows (redesign P16, S19-S24): a page of rows, each a name, one
@@ -30,7 +30,14 @@ interface SettingRowProps {
 export const SettingRow: React.FC<SettingRowProps> = ({ title, description, control, children }) => {
   const id = useId();
   return (
-    <div role="group" aria-labelledby={id} className="py-3">
+    // `data-setting` is how the search finds the row it opened; `data-found`
+    // lights it for a moment (2.1).
+    <div
+      role="group"
+      aria-labelledby={id}
+      data-setting={title}
+      className="py-3 rounded-md transition-[outline-color] data-[found=true]:outline data-[found=true]:outline-1 data-[found=true]:outline-offset-4 data-[found=true]:outline-focus"
+    >
       <div className="flex items-center justify-between gap-5">
         <div className="min-w-0">
           <div id={id} className="text-[13.5px] font-semibold text-text-primary">{title}</div>
@@ -49,6 +56,11 @@ interface SettingSwitchProps {
   /** What it switches, for a screen reader: the row's name is not enough when a row has two. */
   label: string;
   disabled?: boolean;
+  /**
+   * Shown instead of On when it is on but does not work: a shortcut
+   * another app holds read On above "Not active" (2.1). In amber.
+   */
+  onButNot?: string;
 }
 
 /**
@@ -56,13 +68,13 @@ interface SettingSwitchProps {
  * checkbox with the switch role underneath, so the keyboard, the label and
  * the tests work as they do on any checkbox.
  */
-export const SettingSwitch: React.FC<SettingSwitchProps> = ({ checked, onChange, label, disabled }) => (
+export const SettingSwitch: React.FC<SettingSwitchProps> = ({ checked, onChange, label, disabled, onButNot }) => (
   // `relative` holds the hidden checkbox (`sr-only` is absolute) inside the
   // switch. Without it the checkbox sat where it would be on an unscrolled
   // page, and the focus a click gives it scrolled the whole window to reach
   // it: the shell slid up off the top, black below (2.0 candidate, 2026-11-13).
   <label className={`relative inline-flex items-center gap-2 text-xs text-text-secondary ${disabled ? 'opacity-50' : 'cursor-pointer'}`}>
-    <span aria-hidden="true">{checked ? 'On' : 'Off'}</span>
+    <span aria-hidden="true" className={checked && onButNot ? 'text-accent-amber' : undefined}>{checked ? onButNot ?? 'On' : 'Off'}</span>
     <input
       type="checkbox"
       role="switch"
@@ -112,6 +124,29 @@ export const SettingButton: React.FC<SettingButtonProps> = ({
     {...rest}
   />
 );
+
+/**
+ * A button that opens a part of the row in place (2.1): a chevron, no
+ * ellipsis -- the ellipsis is for a button that opens a dialog or a
+ * window -- and *Close* once open. Four rows said Open…, Show…, Change…
+ * and Open for the same thing.
+ */
+export const SettingDisclosure: React.FC<Omit<SettingButtonProps, 'children' | 'onClick'> & {
+  open: boolean;
+  onToggle: () => void;
+  /** What opening it does, a verb: Show, Change, Choose apps. */
+  label: string;
+  /** Names the row for a screen reader, where several rows say Show. */
+  of?: string;
+}> = ({ open, onToggle, label, of, ...rest }) => {
+  const text = open ? 'Close' : label;
+  return (
+    <SettingButton aria-expanded={open} aria-label={of ? `${text} ${of}` : undefined} onClick={onToggle} {...rest}>
+      {text}
+      {open ? <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" /> : <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />}
+    </SettingButton>
+  );
+};
 
 /** A menu at a row's right, as the mockups' `.sel2`. */
 export const SETTING_SELECT_CLASS =

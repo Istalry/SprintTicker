@@ -4,7 +4,7 @@ import { BarRemotePad } from '../../components/BarRemotePad';
 import { AnimationDebugPanel } from '../../components/AnimationDebugPanel';
 import { TestNotifications } from '../../components/TestNotifications';
 import { NotificationListenerView } from '../Notifications/NotificationListenerView';
-import { SettingButton, SettingRow, SettingsList } from '../../components/SettingRow';
+import { SettingDisclosure, SettingRow, SettingsList } from '../../components/SettingRow';
 
 type Tool = 'remote' | 'debugger' | 'tests' | 'listener';
 
@@ -24,10 +24,7 @@ export const DeveloperSettings: React.FC = () => {
       title={title}
       description={description}
       control={
-        <SettingButton aria-expanded={open === tool} aria-label={`${open === tool ? 'Close' : 'Open'} ${title}`}
-          onClick={() => setOpen(open === tool ? null : tool)}>
-          {open === tool ? 'Close' : 'Open'}
-        </SettingButton>
+        <SettingDisclosure open={open === tool} of={title} label="Show" onToggle={() => setOpen(open === tool ? null : tool)} />
       }
     >
       {open === tool && body}

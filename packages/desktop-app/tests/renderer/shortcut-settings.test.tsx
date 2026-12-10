@@ -42,6 +42,9 @@ describe('ShortcutSettings', () => {
     render(<ShortcutSettings />);
 
     await screen.findByText(/Not active: another app holds Ctrl\+Alt\+Shift\+I/);
+    // The switch says so too, never On above it (2.1).
+    const toggle = screen.getByRole('switch', { name: /Interrupt/ });
+    expect(toggle.closest('label')!.textContent).toBe('Taken');
     expect(within(row('Interrupt')).getByRole('alert')).toBeTruthy();
     expect(within(row('Back')).queryByRole('alert')).toBeNull();
   });

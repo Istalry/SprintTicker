@@ -12,7 +12,7 @@ import { installElectronApi } from './electron-api-mock';
  */
 describe('provider notifications', () => {
   const choose = async (name: string) => fireEvent.click(
-    await within(await screen.findByRole('group', { name: `${name} notifications` })).findByRole('button', { name: 'Choose…' })
+    await within(await screen.findByRole('group', { name: `${name} notifications` })).findByRole('button', { name: 'Choose' })
   );
 
   it('Account_OpenProject_OffersThem_BehindChoose', async () => {

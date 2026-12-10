@@ -12,9 +12,7 @@ import { BarControls } from '../../components/BarControls';
 import { PriorityRulesView } from '../Priority/PriorityRulesView';
 import { ipcErrorMessage } from '../../utils/formatters';
 import { useAnnounce } from '../../components/LiveAnnouncer';
-import {
-  SETTING_SELECT_CLASS, SettingButton, SettingProblem, SettingRow, SettingSwitch, SettingsList
-} from '../../components/SettingRow';
+import { SETTING_SELECT_CLASS, SettingButton, SettingProblem, SettingRow, SettingSwitch, SettingsList, SettingDisclosure } from '../../components/SettingRow';
 
 /** How often the deck's line is read again: a plugin installed meanwhile turns it green. */
 export const DECK_STATUS_POLL_MS = 3000;
@@ -204,7 +202,7 @@ const BarBlock: React.FC<{
               </SettingButton>
             )}
             {settings.enableListener && (
-              <SettingButton aria-expanded={showApps} onClick={() => setShowApps(v => !v)}>Choose apps…</SettingButton>
+              <SettingDisclosure open={showApps} onToggle={() => setShowApps(v => !v)} label="Choose apps" />
             )}
             <SettingSwitch
               label="Show Windows notifications on the bar"
@@ -221,7 +219,7 @@ const BarBlock: React.FC<{
       <SettingRow
         title="What the bar shows first"
         description="When two things want it: a call, a message, your timer. Levels and arrows, per mode."
-        control={<SettingButton aria-expanded={showRules} onClick={() => setShowRules(v => !v)}>{showRules ? 'Close' : 'Open…'}</SettingButton>}
+        control={<SettingDisclosure open={showRules} onToggle={() => setShowRules(v => !v)} label="Show" />}
       >
         {showRules && <PriorityRulesView embedded />}
       </SettingRow>
@@ -229,7 +227,7 @@ const BarBlock: React.FC<{
       <SettingRow
         title="Bar controls"
         description="What Pause, the wheel and Back do, and how to mark a task done from the bar."
-        control={<SettingButton aria-expanded={showControls} onClick={() => setShowControls(v => !v)}>{showControls ? 'Close' : 'Show…'}</SettingButton>}
+        control={<SettingDisclosure open={showControls} onToggle={() => setShowControls(v => !v)} label="Show" />}
       >
         {showControls && <BarControls />}
       </SettingRow>
@@ -237,7 +235,7 @@ const BarBlock: React.FC<{
       <SettingRow
         title="Bar health"
         description="The inputs the bar sends, live, and how quickly it answers."
-        control={<SettingButton aria-expanded={showHealth} onClick={() => setShowHealth(v => !v)}>{showHealth ? 'Close' : 'Open…'}</SettingButton>}
+        control={<SettingDisclosure open={showHealth} onToggle={() => setShowHealth(v => !v)} label="Show" />}
       >
         {showHealth && <BarHealth status={status} />}
       </SettingRow>
@@ -245,7 +243,7 @@ const BarBlock: React.FC<{
       <SettingRow
         title="Connection"
         description={`Address ${config?.ipAddress ?? '…'}${config?.apiToken ? ', with a token' : ''}. How long a notification stays, and how often Windows is read.`}
-        control={<SettingButton aria-expanded={showConnection} onClick={() => setShowConnection(v => !v)}>{showConnection ? 'Close' : 'Change…'}</SettingButton>}
+        control={<SettingDisclosure open={showConnection} onToggle={() => setShowConnection(v => !v)} label="Change" />}
       >
         {showConnection && config && (
           <ConnectionFields

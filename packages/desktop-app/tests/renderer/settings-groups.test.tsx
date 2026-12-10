@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../../src/renderer/App';
 import { installElectronApi } from './electron-api-mock';
 import {
@@ -73,7 +73,7 @@ describe('settings groups', () => {
     fireEvent.click(group('Developer'));
 
     expect(await screen.findByText(/act on the real app/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Open Bar remote' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show Bar remote' }));
     expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();
   });
 
@@ -82,6 +82,18 @@ describe('settings groups', () => {
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search settings' }), { target: { value: 'lunch' } });
     fireEvent.click(within(screen.getByRole('list', { name: 'Search results' })).getByRole('button', { name: /Lunch/ }));
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'My workday' })).toBeTruthy();
+    // At its row, lit (2.1), not at the group's top.
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Lunch' }).dataset.found).toBe('true'));
+  });
+
+  it('SearchBox_Enter_OpensTheFirstResult', async () => {
+    await openSettings();
+
+    const box = screen.getByRole('searchbox', { name: 'Search settings' });
+    fireEvent.change(box, { target: { value: 'lunch' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
 
     expect(await screen.findByRole('heading', { level: 2, name: 'My workday' })).toBeTruthy();
   });

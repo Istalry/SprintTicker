@@ -1281,7 +1281,9 @@ time on a task is **↳ Place…** for an interruption, **↳ Move…** for an
 entry; a choice of task *inside* a dialog is a field (`border-field`, ▾).
 An entry shows its task's key and title, its note apart; a clock time is
 `formatHoursMinutes` outside the logs. History's views open with
-`HistoryToolbar` and close with one `HistoryHint`.
+`HistoryToolbar` and close with one `HistoryHint`. A Settings button that opens
+more of its row in place is a `SettingDisclosure` (a chevron, no
+ellipsis); **…** means a dialog or a window.
 
 ### Naming
 

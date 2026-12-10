@@ -117,9 +117,9 @@ describe('Settings · Developer', () => {
     installElectronApi();
     render(<DeveloperSettings />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Bar remote' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show Bar remote' }));
     expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Open Test notifications' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show Test notifications' }));
 
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Slack' })).toBeTruthy();
@@ -130,7 +130,7 @@ describe('Settings · Developer', () => {
   it('TestNotifications_Slack_SentThroughTheListenersPath', async () => {
     const bridge = installElectronApi();
     render(<DeveloperSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Test notifications' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show Test notifications' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Slack' }));
 
@@ -141,7 +141,7 @@ describe('Settings · Developer', () => {
   it('TestNotifications_Refused_SaysSo', async () => {
     installElectronApi({ simulateNotification: vi.fn().mockRejectedValue(new Error('listener off')) });
     render(<DeveloperSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Test notifications' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show Test notifications' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Discord' }));
 

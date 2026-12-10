@@ -155,6 +155,7 @@ export const ShortcutSettings: React.FC = () => {
               <SettingSwitch
                 label={`Use the shortcut for ${name}`}
                 checked={row?.enabled ?? false}
+                onButNot={row?.problem === 'taken' ? 'Taken' : undefined}
                 disabled={!row || recording !== null}
                 onChange={next => void apply(action, next, accelerator)}
               />
