@@ -4,7 +4,7 @@ import { InterruptionToPlaceDTO } from '../../shared/interruption';
 import { localDateKey } from '../../shared/local-date';
 import { closedWeekWarning, isInClosedWeek } from '../../shared/closed-week';
 import { INTERRUPTION_SOURCE_WORDS, KEEP_AS_OWN_ENTRY, Verb, keepAsOwnEntryMeaning, toPlaceHint } from '../../shared/words';
-import { formatHoursMinutes, formatDay, formatHoursAndMinutes, ipcErrorMessage } from '../utils/formatters';
+import { countOf, formatHoursMinutes, formatDay, formatHoursAndMinutes, ipcErrorMessage } from '../utils/formatters';
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { InlineRename } from './InlineRename';
 import { TaskPicker } from './TaskPicker';
@@ -13,10 +13,13 @@ import { PlaceInterruptionsDialog } from './PlaceInterruptionsDialog';
 import { RowMenu } from './RowMenu';
 
 interface InterruptionsToPlaceProps {
-  /** Jumps to the day an interruption began; History passes it, the wrap-up does not. */
-  onJumpToDay?: (dateKey: string) => void;
   /** Tighter rows, for a dialog. */
   compact?: boolean;
+  /**
+   * One line and ↳ Place…, for History (2.1): the whole card on every view
+   * of History repeated Today's. The rows are in the dialog it opens.
+   */
+  summary?: boolean;
 }
 
 /** The interruptions being placed, and how the list says them in a question. */
@@ -59,7 +62,7 @@ export function useInterruptionsToPlace(): InterruptionToPlaceDTO[] {
  * or the deck, or placed in the other window, arrives on
  * `onInterruptionsUpdated`.
  */
-export const InterruptionsToPlace: React.FC<InterruptionsToPlaceProps> = ({ onJumpToDay, compact = false }) => {
+export const InterruptionsToPlace: React.FC<InterruptionsToPlaceProps> = ({ compact = false, summary = false }) => {
   const waiting = useInterruptionsToPlace();
   const [placing, setPlacing] = useState<Placing | null>(null);
   // A place of closed-week time, waiting for the user to say go on.
@@ -88,6 +91,36 @@ export const InterruptionsToPlace: React.FC<InterruptionsToPlaceProps> = ({ onJu
   }, []);
 
   if (waiting.length === 0) return null;
+
+  if (summary) {
+    const total = waiting.reduce((sum, item) => sum + item.durationSeconds, 0);
+    return (
+      <section aria-label="Interruptions to place" className="flex flex-wrap items-center justify-between gap-3 bg-accent-amber/5 border border-accent-amber/30 rounded-xl px-4 py-2.5">
+        <span className="flex items-center gap-2 text-sm text-white" title={toPlaceHint(providerName, localOnly)}>
+          <Zap className="w-4 h-4 text-accent-amber" aria-hidden="true" />
+          <span>{countOf(waiting.length, 'interruption')} to place · <span className="font-mono">{formatHoursAndMinutes(total)}</span></span>
+        </span>
+        <button
+          type="button"
+          onClick={() => { setError(null); setPlacingRows(waiting); }}
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-border-dark text-text-secondary hover:text-white hover:border-focus"
+        >
+          <span aria-hidden="true">↳</span> {Verb.PLACE}…
+        </button>
+        {error && <p role="alert" className="basis-full text-xs text-accent-red">Not done: {error}</p>}
+        {placingRows && (
+          <PlaceInterruptionsDialog
+            waiting={placingRows.filter(row => waiting.some(item => item.id === row.id))}
+            providerName={providerName}
+            localOnly={localOnly}
+            lastWeekClosed={lastWeekClosed}
+            onClose={() => setPlacingRows(null)}
+            onError={setError}
+          />
+        )}
+      </section>
+    );
+  }
 
   // A ticked row placed elsewhere leaves the list, and its tick with it.
   const ticked = waiting.filter(item => ticks.has(item.id));
@@ -202,15 +235,7 @@ export const InterruptionsToPlace: React.FC<InterruptionsToPlaceProps> = ({ onJu
               <div className="flex items-center gap-2 shrink-0">
                 <span className="font-mono font-bold text-text-primary">{formatHoursAndMinutes(item.durationSeconds)}</span>
                 <span className="font-mono text-text-secondary text-right">
-                  {onJumpToDay ? (
-                    <button
-                      type="button"
-                      onClick={() => onJumpToDay(dateKey)}
-                      className="hover:text-white underline-offset-2 hover:underline"
-                    >
-                      {when}
-                    </button>
-                  ) : when}
+                  {when}
                 </span>
                 <button
                   type="button"

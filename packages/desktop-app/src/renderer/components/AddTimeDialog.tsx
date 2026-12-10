@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
 import { useModal } from '../hooks/useModal';
 import { TaskDTO, WorklogDTO } from '../../shared/dtos';
 import { checkManualWorklog, ManualWorklogDTO, WORKLOG_COMMENT_MAX_CHARS } from '../../shared/worklog-correction';
@@ -206,7 +207,7 @@ const AddTimeForm: React.FC<AddTimeDialogProps & { opening: AddTimeStart }> = ({
               ? <><span className="font-mono font-bold">{task.key}</span> <span className="text-text-secondary">{task.title}</span></>
               : ownTitle !== null
               ? <>{ownTitle} <span className="text-text-secondary">({ownProject ? `new, in ${ownProject}` : 'new, your own'})</span></>
-              : <span className="text-text-secondary"><span aria-hidden="true">⌕</span> Search, or pick a recent task</span>}
+              : <span className="inline-flex items-center gap-1.5 text-text-secondary"><Search className="w-3.5 h-3.5" aria-hidden="true" /> Search, or pick a recent task</span>}
             </span>
           </button>
         </div>

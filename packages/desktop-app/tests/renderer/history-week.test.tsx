@@ -73,13 +73,13 @@ describe("History's week", () => {
     const week = screen.getByRole('region', { name: 'The week' });
 
     expect(bridge.api.getWorklogsRange).toHaveBeenCalledWith(MONDAY, SUNDAY);
-    expect(within(week).getByRole('button', { name: '▾ Pixel Forge' })).toBeTruthy();
+    expect(within(week).getByRole('button', { name: 'Pixel Forge' }).getAttribute('aria-expanded')).toBe('true');
     expect(within(week).getByText('PF-31')).toBeTruthy();
-    expect(within(week).getByRole('button', { name: '▸ Moonlight Garden' })).toBeTruthy();
+    expect(within(week).getByRole('button', { name: 'Moonlight Garden' }).getAttribute('aria-expanded')).toBe('false');
     expect(within(week).queryByText('MG-14')).toBeNull();
     // Five projects, three shown.
-    fireEvent.click(within(week).getByRole('button', { name: '▸ 2 more projects · show all' }));
-    expect(within(week).getByRole('button', { name: '▸ Quality' })).toBeTruthy();
+    fireEvent.click(within(week).getByRole('button', { name: '2 more projects · show all' }));
+    expect(within(week).getByRole('button', { name: 'Quality' }).getAttribute('aria-expanded')).toBe('false');
   });
 
   it('Week_TheProviderRow_LeavesOutWhatIsHeld_TheDaySaysWhy', async () => {

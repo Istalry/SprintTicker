@@ -43,8 +43,9 @@ are -- *Connected as Alex Moreau · 15 projects* -- or exactly what went wrong:
 an address that does not exist (*studio.atlasian.net was not found*), a token
 Jira refused (with **Make a new one ↗**), or no network. Then one question:
 when you start a task, should SprintTicker move it to In Progress and make it
-yours once it has run two minutes? With Jira or OpenProject, **Continue**
-waits until Test connection has passed, and says so beside it; it saves the
+yours once it has run two minutes? With Jira or OpenProject, **Test
+connection** is the main button until it passes; **Continue** waits for it,
+says so beside it, and then becomes the main button. It saves the
 account, and nothing is saved before it. **Set up later** goes straight to Today -- connect an
 account any time in **Settings › Account**.
 
@@ -267,9 +268,10 @@ opens on the entries every time.
 else, closed or moved on Jira or OpenProject -- keeps running, and your time
 is logged as usual. The task you are timing is checked every minute, so a
 card on Today says so within a minute -- *MG-12 was given to Rin Okada at
-14:32* -- with **Keep timing on it**, **↳ Move…**, which puts
-the time so far on the task you pick and goes on timing there, and
-**⇄ Switch task**. SprintTicker asks the provider why, and the panel and the
+14:32* -- with **Keep timing on it**, the main button, **↳ Move…**, which
+puts the time so far on the task you pick and goes on timing there, and
+**⇄ Switch task**. Once you keep timing, the session card says it in a line
+of its own. SprintTicker asks the provider why, and the panel and the
 mini timer say so: **No longer assigned to you**, **Assigned to Rin**,
 **Closed in Jira**, or **No longer in Jira** when it was deleted or you can
 no longer see it -- with your provider's name. Marking it done asks first, since your completion transition would move a
@@ -473,12 +475,13 @@ minutes since on the task; **Not now** leaves it paused.
 
 An interruption that ended is on no task yet, and **its time is sent
 nowhere until you say where it goes**. The ⚡ count beside Today says how
-many wait. **Today** and **History** list every one, whatever its day, under
+many wait. **Today** lists every one, whatever its day, under
 **Interruptions to place · 3 · 45m**: what it interrupted (*during MG-12*),
 where you started it (*from the Stream Deck*, *from the shortcut*, *from the
-bar*), its place in its run (*2 of 3*), its time, and when it began -- in
-History, click that to go to the day. End my day lists them too,
-so you can place them while you remember what they were. For each:
+bar*), its place in its run (*2 of 3*), its time, and when it began. End my
+day lists them too, so you can place them while you remember what they
+were. **History** says it in one line -- *⚡ 3 interruptions to place · 45m*
+-- whose **↳ Place…** opens the Place list on all of them. For each:
 
 - Click its name to give it one, or **⋯** › **Rename…**.
 - **↳ Place…** opens it in the Place list on its own: name it, choose its

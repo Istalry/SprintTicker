@@ -33,6 +33,8 @@ interface ActiveTaskHeroCardProps {
   onAssign?: () => void;
   /** Switches back to the task before this one, in one press. */
   onPrevious?: (task: TaskDTO) => void;
+  /** The card above already says the task left: the badge would say it twice (2.1). */
+  taskLeftAsked?: boolean;
 }
 
 /**
@@ -76,7 +78,8 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
   onInterrupt,
   onAssign,
   onStopInterruption,
-  onPrevious
+  onPrevious,
+  taskLeftAsked = false
 }) => {
   const { capabilities, providerName } = useProviderCapabilities();
   // Stop and Discard take away the button that had the focus: Start, which
@@ -174,7 +177,7 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
             Interruption: name it, or {Verb.PLACE.toLowerCase()} it on a task so {destination ?? 'your provider'} gets its time.
           </div>
         )}
-        {session?.taskUnlisted && (
+        {session?.taskUnlisted && !taskLeftAsked && (
           <div
             role="status"
             className="mt-2 inline-flex items-center space-x-2 px-3 py-1 rounded-md bg-accent-amber/10 border border-accent-amber/30 text-accent-amber text-xs"

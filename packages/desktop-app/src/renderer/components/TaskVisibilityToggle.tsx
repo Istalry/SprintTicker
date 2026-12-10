@@ -12,35 +12,29 @@ interface TaskVisibilityToggleProps {
   hiddenCount?: number;
 }
 
+const PILL = 'rounded-full border px-2.5 py-1 text-[11px]';
+const PILL_ON = 'border-focus/40 bg-select text-text-primary';
+const PILL_OFF = 'border-border-dark text-text-secondary hover:text-text-primary';
+
 /**
- * The two switches for whose tasks the lists show, as the Projects tab and the
- * task picker both show them. Beside the list's count of what they hide, so a
- * short list does not read as tasks lost.
+ * Whose tasks the lists show, as chips in Tasks and in the task picker
+ * alike (2.1): the picker had checkboxes and Tasks chips for the one
+ * setting. Mine is always on, so it is shown, never pressed. Beside the
+ * list's count of what they hide, so a short list does not read as tasks
+ * lost.
  */
 export const TaskVisibilityToggle: React.FC<TaskVisibilityToggleProps> = ({ visibility, onChange, hiddenCount = 0 }) => (
-  <div
-    className="flex items-center gap-3 text-xs text-text-secondary select-none"
-    title="Your own tasks are always listed. The bar's own picker follows the same setting."
-  >
-    <label className="flex items-center gap-1.5 cursor-pointer">
-      <input
-        type="checkbox"
-        checked={visibility.unassigned}
-        onChange={e => onChange({ ...visibility, unassigned: e.target.checked })}
-        className="accent-primary"
-      />
-      <span>{WhoseWord.UNASSIGNED}</span>
-    </label>
-    <label className="flex items-center gap-1.5 cursor-pointer">
-      <input
-        type="checkbox"
-        checked={visibility.others}
-        onChange={e => onChange({ ...visibility, others: e.target.checked })}
-        className="accent-primary"
-      />
-      <span>{WhoseWord.TEAMMATES}</span>
-    </label>
-    {hiddenCount > 0 && <span className="text-text-secondary">({hiddenCount} hidden)</span>}
+  <div role="group" aria-label="Whose tasks" className="flex items-center gap-1 select-none"
+    title="Your own tasks are always listed. The bar's own picker follows the same setting.">
+    <span className={`${PILL} ${PILL_ON}`}>✓ {WhoseWord.MINE}</span>
+    {([['unassigned', WhoseWord.UNASSIGNED], ['others', WhoseWord.TEAMMATES]] as const).map(([field, label]) => (
+      <button key={field} type="button" aria-pressed={visibility[field]}
+        onClick={() => onChange({ ...visibility, [field]: !visibility[field] })}
+        className={`${PILL} ${visibility[field] ? PILL_ON : PILL_OFF}`}>
+        {visibility[field] ? '✓ ' : ''}{label}
+      </button>
+    ))}
+    {hiddenCount > 0 && <span className="text-[11px] text-text-secondary">{hiddenCount} hidden</span>}
   </div>
 );
 

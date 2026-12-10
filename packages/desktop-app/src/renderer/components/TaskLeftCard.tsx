@@ -6,6 +6,7 @@ import { formatHoursMinutes, formatHoursAndMinutes, ipcErrorMessage } from '../u
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { TaskPicker } from './TaskPicker';
 import { useAnnounce } from './LiveAnnouncer';
+import { DISMISS_BUTTON } from './button-classes';
 
 /** Where "Keep timing on it" is remembered, for this session and this reason: the window reopened does not ask again. */
 const keptKey = (session: ActiveSessionDTO) => `task-left-kept:${session.sessionId}:${session.taskLeftBecause ?? 'reassigned'}`;
@@ -70,7 +71,10 @@ export const TaskLeftCard: React.FC<{ session: ActiveSessionDTO; onSwitch: () =>
     window.electronAPI.moveSessionTo(taskId).catch(err => setError(ipcErrorMessage(err)));
   };
 
-  const small = 'whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold border border-border-dark text-text-secondary hover:text-white hover:border-focus';
+  // One main answer, the quiet one -- the user goes on as they were -- at
+  // the right like every card's (2.1); three equal grey buttons gave none.
+  const secondary = 'whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold border border-border-dark text-text-secondary hover:text-white hover:border-focus';
+  const primary = 'whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary/90 text-dark-900';
   return (
     <section aria-label={taskLeftHeading(session, providerName)} className="bg-accent-amber/5 border border-accent-amber/40 rounded-xl p-5 space-y-3 select-none">
       <div className="space-y-3">
@@ -84,12 +88,12 @@ export const TaskLeftCard: React.FC<{ session: ActiveSessionDTO; onSwitch: () =>
             {session.taskLeftBecause === 'closed' ? ' Stop logs it without moving the task.' : ''} Keep going, or switch.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={small} onClick={keep}>Keep timing on it</button>
-          <button type="button" className={small} onClick={() => { setError(null); setMoving(true); }}>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button type="button" className={DISMISS_BUTTON} onClick={onSwitch}>⇄ {Verb.SWITCH} task</button>
+          <button type="button" className={secondary} onClick={() => { setError(null); setMoving(true); }}>
             <span aria-hidden="true">↳</span> {Verb.MOVE}…
           </button>
-          <button type="button" className={small} onClick={onSwitch}>⇄ {Verb.SWITCH} task</button>
+          <button type="button" className={primary} onClick={keep}>Keep timing on it</button>
         </div>
       </div>
       {error && <p role="alert" className="text-xs text-accent-red">Not moved: {error}</p>}

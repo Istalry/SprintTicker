@@ -46,7 +46,7 @@ export const MorningCard: React.FC<MorningCardProps> = ({ morning, onOpenPicker,
   return (
     <section aria-label="Good morning" className="bg-dark-800 border border-border-dark rounded-xl p-5 space-y-3 select-none">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary">Good morning · {formatLongDay(morning.dateKey)}</span>
+        <span className="text-[11px] font-semibold text-text-secondary">Good morning · {formatLongDay(morning.dateKey)}</span>
         <button type="button" aria-label="Put the morning card away" title={Verb.NOT_NOW} onClick={onPutAway}
           className="p-1 rounded text-text-secondary hover:text-white hover:bg-dark-700">
           <X className="w-4 h-4" />

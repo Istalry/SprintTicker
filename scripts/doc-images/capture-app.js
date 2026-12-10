@@ -531,8 +531,8 @@ async function captureWithBar(page, framesDir, profile) {
     { steps: ['History'], name: 'app-history' },
     { steps: ['Settings', 'Account'], name: 'app-providers' },
     { steps: ['Settings', 'My workday'], name: 'app-ceremonies' },
-    { steps: ['Settings', 'Desk devices'], press: 'Choose apps…', row: 'Windows notifications on the bar', name: 'app-notifications' },
-    { steps: ['Settings', 'Desk devices'], press: 'Open…', row: 'What the bar shows first', name: 'app-priority' },
+    { steps: ['Settings', 'Desk devices'], press: 'Choose apps', row: 'Windows notifications on the bar', name: 'app-notifications' },
+    { steps: ['Settings', 'Desk devices'], press: 'Show', row: 'What the bar shows first', name: 'app-priority' }, // the first Show of the group
     { steps: ['Settings', 'Desk devices'], name: 'app-device' }
   ]) {
     // The panel reads the listener's state when it opens, so it is switched

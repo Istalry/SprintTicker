@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { ActiveSessionDTO, WorklogDTO } from '../../shared/dtos';
 import { localDateKey } from '../../shared/local-date';
 import { formatHoursAndMinutes, formatHoursMinutes } from '../utils/formatters';
@@ -135,7 +136,7 @@ export const TodayEntries: React.FC<{ session: ActiveSessionDTO | null; worklogs
                         onClick={() => toggleGroup(group.key)}
                         className="text-xs text-text-secondary hover:text-white"
                       >
-                        {count} <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+                        <span className="inline-flex items-center gap-0.5">{count} {open ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />}</span>
                       </button>
                     </td>
                   </tr>

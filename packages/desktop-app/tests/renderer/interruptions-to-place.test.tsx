@@ -1,11 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { WorklogHistoryView } from '../../src/renderer/views/History/WorklogHistoryView';
+import { InterruptionsToPlace } from '../../src/renderer/components/InterruptionsToPlace';
 import { EndMyDayDialog } from '../../src/renderer/views/EOD/EndMyDayDialog';
 import { WorklogDTO } from '../../src/shared/dtos';
 import type { InterruptionToPlaceDTO } from '../../src/shared/interruption';
-import { localDateKey } from '../../src/shared/local-date';
-import { formatDay } from '../../src/renderer/utils/formatters';
 import { installElectronApi } from './electron-api-mock';
 
 const START = '2026-11-09T09:30:00.000Z';
@@ -106,6 +105,14 @@ describe('Work History, rows', () => {
 });
 
 /** Interruptions that ended wait here to be placed on a task, kept off, or discarded (P6). */
+/** The card itself, as Today and the wrap-up show it; History shows one line (2.1). */
+const card = async (waiting: InterruptionToPlaceDTO[]) => {
+  const bridge = installElectronApi({ getInterruptionsToPlace: vi.fn().mockResolvedValue(waiting) });
+  render(<InterruptionsToPlace />);
+  await screen.findByRole('region', { name: 'Interruptions to place' });
+  return bridge;
+};
+
 describe('Work History, interruptions to place', () => {
   it('List_NothingWaiting_NoList', async () => {
     await history([NAMED]);
@@ -113,8 +120,18 @@ describe('Work History, interruptions to place', () => {
     expect(screen.queryByRole('region', { name: 'Interruptions to place' })).toBeNull();
   });
 
+  it('History_OneLine_PlaceOpensTheDialog', async () => {
+    await history([], [WAITING, NEXT]);
+
+    const line = await screen.findByRole('region', { name: 'Interruptions to place' });
+    expect(line.textContent).toContain('2 interruptions to place');
+    expect(within(line).queryByRole('checkbox')).toBeNull();
+    fireEvent.click(within(line).getByRole('button', { name: 'Place…' }));
+    expect(await screen.findByRole('dialog', { name: 'Place 2 interruptions' })).toBeTruthy();
+  });
+
   it('List_Each_WithWhatItInterruptedAndItsPlaceInTheRun', async () => {
-    await history([], [WAITING]);
+    await card([WAITING]);
 
     const list = await screen.findByRole('region', { name: 'Interruptions to place' });
     expect(within(list).getByRole('heading').textContent).toBe('Interruptions to place · 1 · 15m');
@@ -126,14 +143,14 @@ describe('Work History, interruptions to place', () => {
     ['shortcut', 'from the shortcut'],
     ['bar', 'from the bar']
   ] as const)('List_StartedFrom_%s_SaysWhere', async (source, words) => {
-    await history([], [{ ...WAITING, source }]);
+    await card([{ ...WAITING, source }]);
 
     const list = await screen.findByRole('region', { name: 'Interruptions to place' });
     expect(list.textContent).toContain(words);
   });
 
   it('List_Legacy_NothingTiming_SaysNoSource', async () => {
-    await history([], [{ ...WAITING, source: 'legacy', interruptedTaskKey: null }]);
+    await card([{ ...WAITING, source: 'legacy', interruptedTaskKey: null }]);
 
     const list = await screen.findByRole('region', { name: 'Interruptions to place' });
     expect(list.textContent).toMatch(/with nothing timing · 2 of 3/);
@@ -142,7 +159,7 @@ describe('Work History, interruptions to place', () => {
 
   it('Ticked_PlaceN_PutsTheTickedOnOneTask', async () => {
     const bridge = installElectronApi(withProjects({ getInterruptionsToPlace: vi.fn().mockResolvedValue([WAITING, NEXT, { ...NEXT, id: 'int_3', title: 'Third' }]) }));
-    render(<WorklogHistoryView />);
+    render(<InterruptionsToPlace />);
     const list = await screen.findByRole('region', { name: 'Interruptions to place' });
     expect(within(list).queryByRole('button', { name: /^Place \d…$/ })).toBeNull();
 
@@ -156,7 +173,7 @@ describe('Work History, interruptions to place', () => {
 
   it('Ticked_PlacedElsewhere_LeavesTheCount', async () => {
     const bridge = installElectronApi({ getInterruptionsToPlace: vi.fn().mockResolvedValue([WAITING, NEXT]) });
-    render(<WorklogHistoryView />);
+    render(<InterruptionsToPlace />);
     const list = await screen.findByRole('region', { name: 'Interruptions to place' });
     fireEvent.click(within(list).getByRole('checkbox', { name: 'Tick Interruption 10:30' }));
     fireEvent.click(within(list).getByRole('checkbox', { name: 'Tick Call with Marc' }));
@@ -167,7 +184,7 @@ describe('Work History, interruptions to place', () => {
   });
 
   it('MenuRename_OpensTheField', async () => {
-    const bridge = await history([], [WAITING]);
+    const bridge = await card([WAITING]);
     const list = await screen.findByRole('region', { name: 'Interruptions to place' });
 
     fireEvent.click(within(list).getByRole('button', { name: 'More for Interruption 10:30' }));
@@ -179,18 +196,8 @@ describe('Work History, interruptions to place', () => {
     expect(bridge.api.renameInterruption).toHaveBeenCalledWith('int_1', 'Printer jam');
   });
 
-  it('List_AnotherDay_JumpsToIt', async () => {
-    const earlier = { ...WAITING, startedAtUtc: '2026-11-02T09:00:00.000Z' };
-    const bridge = await history([], [earlier]);
-    const dateKey = localDateKey(new Date(earlier.startedAtUtc));
-
-    fireEvent.click(await screen.findByRole('button', { name: new RegExp(formatDay(dateKey)) }));
-
-    await waitFor(() => expect(bridge.api.getWorklogsByDate).toHaveBeenLastCalledWith(dateKey));
-  });
-
   it('Rename_NamesTheInterruption', async () => {
-    const bridge = await history([], [WAITING]);
+    const bridge = await card([WAITING]);
     const list = await screen.findByRole('region', { name: 'Interruptions to place' });
 
     fireEvent.click(within(list).getByRole('button', { name: 'Rename Interruption 10:30' }));
@@ -212,7 +219,7 @@ describe('Work History, interruptions to place', () => {
 
   it('Place_OnTheTaskPicked', async () => {
     const bridge = installElectronApi(withProjects({ getInterruptionsToPlace: vi.fn().mockResolvedValue([WAITING]) }));
-    render(<WorklogHistoryView />);
+    render(<InterruptionsToPlace />);
 
     await placeOne();
 
@@ -222,7 +229,7 @@ describe('Work History, interruptions to place', () => {
   it('Place_NamedInTheDialog_NamedBeforePlaced', async () => {
     // Naming was the dashboard's alone, and placing read as the only way.
     const bridge = installElectronApi(withProjects({ getInterruptionsToPlace: vi.fn().mockResolvedValue([WAITING]) }));
-    render(<WorklogHistoryView />);
+    render(<InterruptionsToPlace />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Place Interruption 10:30 on a task' }));
     fireEvent.change(await screen.findByRole('textbox', { name: 'Name Interruption 10:30' }), { target: { value: 'Printer jam' } });
@@ -236,7 +243,7 @@ describe('Work History, interruptions to place', () => {
 
   it('Close_KeepsTheNameTyped_PlacesNothing', async () => {
     const bridge = installElectronApi(withProjects({ getInterruptionsToPlace: vi.fn().mockResolvedValue([WAITING]) }));
-    render(<WorklogHistoryView />);
+    render(<InterruptionsToPlace />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Place Interruption 10:30 on a task' }));
     fireEvent.change(await screen.findByRole('textbox', { name: 'Name Interruption 10:30' }), { target: { value: 'Printer jam' } });
@@ -250,7 +257,7 @@ describe('Work History, interruptions to place', () => {
   describe('Place all (S12b)', () => {
     const placeAll = async (overrides: Record<string, unknown> = {}) => {
       const bridge = installElectronApi(withProjects({ getInterruptionsToPlace: vi.fn().mockResolvedValue([WAITING, NEXT]), ...overrides }));
-      render(<WorklogHistoryView />);
+      render(<InterruptionsToPlace />);
       fireEvent.click(await screen.findByRole('button', { name: 'Place all 2…' }));
       return { bridge, dialog: await screen.findByRole('dialog', { name: 'Place 2 interruptions' }) };
     };
@@ -356,7 +363,7 @@ describe('Work History, interruptions to place', () => {
       getInterruptionsToPlace: vi.fn().mockResolvedValue([WAITING]),
       placeInterruption: vi.fn().mockRejectedValue(new Error("Error invoking remote method 'interruption:place': Error: The provider records at least 1 minute(s)."))
     }));
-    render(<WorklogHistoryView />);
+    render(<InterruptionsToPlace />);
 
     await placeOne();
 
@@ -368,7 +375,7 @@ describe('Work History, interruptions to place', () => {
       getInterruptionsToPlace: vi.fn().mockResolvedValue([WAITING]),
       getLastWeekClosed: vi.fn().mockResolvedValue('2026-11-09')
     }));
-    render(<WorklogHistoryView />);
+    render(<InterruptionsToPlace />);
     await waitFor(() => expect(bridge.api.getLastWeekClosed).toHaveBeenCalled());
 
     await placeOne();
@@ -379,7 +386,7 @@ describe('Work History, interruptions to place', () => {
 
   it('KeepAsOwnEntry_SaysItIsNeverSent_NamingTheProvider', async () => {
     // "Keep off Jira" read as a deletion (2026-11-12).
-    const bridge = await history([], [WAITING]);
+    const bridge = await card([WAITING]);
 
     fireEvent.click(await screen.findByRole('button', { name: 'More for Interruption 10:30' }));
     const keep = screen.getByRole('menuitem', { name: 'Keep as its own entry' });
@@ -390,7 +397,7 @@ describe('Work History, interruptions to place', () => {
   });
 
   it('Discard_ThatOne', async () => {
-    const bridge = await history([], [WAITING]);
+    const bridge = await card([WAITING]);
 
     fireEvent.click(await screen.findByRole('button', { name: 'More for Interruption 10:30' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Discard' }));
@@ -399,7 +406,7 @@ describe('Work History, interruptions to place', () => {
   });
 
   it('PlacedElsewhere_TheListFollowsMain', async () => {
-    const bridge = await history([], [WAITING]);
+    const bridge = await card([WAITING]);
     await screen.findByRole('region', { name: 'Interruptions to place' });
 
     act(() => bridge.emit('onInterruptionsUpdated', []));

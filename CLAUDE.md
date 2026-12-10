@@ -1284,6 +1284,12 @@ An entry shows its task's key and title, its note apart; a clock time is
 `HistoryToolbar` and close with one `HistoryHint`. A Settings button that opens
 more of its row in place is a `SettingDisclosure` (a chevron, no
 ellipsis); **…** means a dialog or a window.
+A card that asks has one main answer, filled (`bg-primary`) and last in
+its row; a step that cannot go on yet hands the fill to the step that
+unblocks it (first run's Test connection). Whose tasks is one component,
+`TaskVisibilityToggle`'s pills, in Tasks and the picker alike. The
+interruptions to place are Today's and End my day's card; History shows
+them as one line (`InterruptionsToPlace summary`).
 
 ### Naming
 

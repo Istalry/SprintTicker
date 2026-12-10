@@ -56,6 +56,20 @@ describe('the task-left card', () => {
     expect(card()).toBeNull();
   });
 
+  it('Card_KeepTimingIsTheMainAnswer_AtTheRight_TheBadgeWaitsUntilKept', () => {
+    installElectronApi();
+    today(GIVEN);
+
+    // 2.1: one main button, last in the row; the session card does not repeat the card.
+    const buttons = Array.from(card()!.querySelectorAll('button')).map(b => b.textContent);
+    expect(buttons[buttons.length - 1]).toBe('Keep timing on it');
+    expect(screen.getByRole('button', { name: 'Keep timing on it' }).className).toContain('bg-primary');
+    expect(screen.queryByText(/time is still logged/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep timing on it' }));
+    expect(screen.getByText(/time is still logged/)).toBeTruthy();
+  });
+
   it('KeepTiming_AnotherSession_AsksAgain', () => {
     installElectronApi();
     window.sessionStorage.setItem('task-left-kept:S0:reassigned', '1');

@@ -210,9 +210,7 @@ export const WorklogHistoryView: React.FC<WorklogHistoryViewProps> = ({ checkWee
         <p role={exported.ok ? 'status' : 'alert'} className={`text-xs ${exported.ok ? 'text-text-secondary' : 'text-accent-red'}`}>{exported.text}</p>
       )}
 
-      <InterruptionsToPlace
-        onJumpToDay={openDay}
-      />
+      <InterruptionsToPlace summary />
 
       {entries.moveError && <p role="alert" className="text-xs text-accent-red">Not moved: {entries.moveError}</p>}
 

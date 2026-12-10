@@ -114,6 +114,10 @@ export const YourTasksStep: React.FC<{ onLater: () => void; onNext: () => void }
   };
 
   const canContinue = choice === 'none' || passed !== null;
+  // The next step is the main button (2.1): the test until it passes, then
+  // Continue. Continue was the light one while it could not be pressed,
+  // and the test it waited on looked like a side button.
+  const testFirst = !canContinue && account;
 
   return (
     <StepFrame
@@ -129,7 +133,7 @@ export const YourTasksStep: React.FC<{ onLater: () => void; onNext: () => void }
           {!canContinue && account && (
             <span id="continue-needs-test" className="text-[11px] text-text-secondary">Test the connection to continue</span>
           )}
-          <button type="button" className={primaryButton} disabled={!canContinue || saving} onClick={() => void save()}
+          <button type="button" className={testFirst ? secondaryButton : primaryButton} disabled={!canContinue || saving} onClick={() => void save()}
             aria-describedby={!canContinue && account ? 'continue-needs-test' : undefined}>
             Continue
           </button>
@@ -202,7 +206,7 @@ export const YourTasksStep: React.FC<{ onLater: () => void; onNext: () => void }
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <button type="button" className={secondaryButton} disabled={test.state === 'testing'} onClick={runTest}>
+                  <button type="button" className={testFirst ? primaryButton : secondaryButton} disabled={test.state === 'testing'} onClick={runTest}>
                     {test.state === 'testing' ? 'Testing…' : 'Test connection'}
                   </button>
                   {passed && (

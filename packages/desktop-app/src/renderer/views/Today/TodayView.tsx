@@ -78,11 +78,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
   if (ceremony?.type === 'LUNCH') questions.push(<LunchQuestionCard key="lunch" prompt={ceremony} />);
   if (resume) questions.push(<ResumeAfterLunchPrompt key="resume" />);
   if (mode !== 'WORK') questions.push(<BreakCard key="break" mode={mode} session={session} onLeaveAway={leaveAway} />);
+  let taskLeftCard: React.ReactNode = null;
   if (session?.taskUnlisted && !session.interruption && !wasKept(session)) {
-    questions.push(
+    taskLeftCard = (
       <TaskLeftCard key={`${session.sessionId}-${session.taskLeftBecause ?? 'reassigned'}`} session={session}
         onSwitch={() => onOpenPicker('start')} onKept={() => setKeptCount(n => n + 1)} />
     );
+    questions.push(taskLeftCard);
   }
   if (reminder) questions.push(<ReminderCard key="reminder" reminder={reminder} openPicker={() => onOpenPicker('start')} onAnswered={() => setReminder(null)} />);
   const [first, ...rest] = questions;
@@ -109,6 +111,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
       onInterrupt={onInterrupt}
       onStopInterruption={onStopInterruption}
       onPrevious={onPrevious}
+      taskLeftAsked={taskLeftCard !== null && first === taskLeftCard}
     />
 
     <InterruptionsToPlace />

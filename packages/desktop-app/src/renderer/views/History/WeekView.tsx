@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { WorklogDTO } from '../../../shared/dtos';
 import { addLocalDays, localDateKey } from '../../../shared/local-date';
 import { buildWeekSheet, dayNotes, describeWeekExceptions } from '../../../shared/week-sheet';
@@ -94,8 +95,8 @@ export const WeekView: React.FC<{ monday: string; revision: number; onOpenDay: (
                 <React.Fragment key={project.projectId}>
                   <tr className="bg-dark-900/40">
                     <td className="py-2 px-3">
-                      <button type="button" aria-expanded={open.has(project.projectId)} onClick={() => toggle(project.projectId)} className="font-bold text-white whitespace-nowrap hover:text-accent-green">
-                        {open.has(project.projectId) ? '▾' : '▸'} {project.name}
+                      <button type="button" aria-expanded={open.has(project.projectId)} onClick={() => toggle(project.projectId)} className="inline-flex items-center gap-1 font-bold text-white whitespace-nowrap hover:text-accent-green">
+                        {open.has(project.projectId) ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />} {project.name}
                       </button>
                     </td>
                     {dayKeys.map((key, i) => <td key={key} className={`${cell} text-text-secondary`}>{open.has(project.projectId) ? '' : time(project.perDay[i])}</td>)}
@@ -126,7 +127,7 @@ export const WeekView: React.FC<{ monday: string; revision: number; onOpenDay: (
               {hidden > 0 && (
                 <tr>
                   <td colSpan={dayKeys.length + 2} className="py-2 px-3 text-xs text-text-secondary">
-                    <button type="button" onClick={() => setShowAll(true)} className="hover:text-white">▸ {hidden} more {hidden === 1 ? 'project' : 'projects'} · show all</button>
+                    <button type="button" onClick={() => setShowAll(true)} className="hover:text-white">{hidden} more {hidden === 1 ? 'project' : 'projects'} · show all</button>
                   </td>
                 </tr>
               )}

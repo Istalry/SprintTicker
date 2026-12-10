@@ -76,7 +76,7 @@ export const DeviceSettings: React.FC = () => {
   return (
     <div className="space-y-6">
       <section aria-labelledby="desk-bar" className="space-y-2">
-        <h3 id="desk-bar" className="text-xs font-semibold uppercase tracking-wide text-text-secondary">BUSY Bar</h3>
+        <h3 id="desk-bar" className="text-xs font-semibold text-text-secondary">BUSY Bar</h3>
         {deviceStatus.enabled ? (
           <BarBlock status={deviceStatus} config={config} problem={barProblem} onSave={saveConfig} />
         ) : (
@@ -97,7 +97,7 @@ export const DeviceSettings: React.FC = () => {
       </section>
 
       <section aria-labelledby="desk-deck" className="space-y-2">
-        <h3 id="desk-deck" className="text-xs font-semibold uppercase tracking-wide text-text-secondary">Stream Deck</h3>
+        <h3 id="desk-deck" className="text-xs font-semibold text-text-secondary">Stream Deck</h3>
         <DeckBlock />
       </section>
     </div>

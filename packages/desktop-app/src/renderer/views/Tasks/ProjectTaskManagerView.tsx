@@ -4,7 +4,8 @@ import { MoreHorizontal, Plus, Search, Star, Trash2 } from 'lucide-react';
 import { ProjectDTO, TaskDTO, ActiveSessionDTO } from '../../../shared/dtos';
 import { END_THE_INTERRUPTION_FIRST } from '../../../shared/interruption';
 import { pickTask } from '../../utils/pick-task';
-import { Verb, WhoseWord } from '../../../shared/words';
+import { Verb } from '../../../shared/words';
+import { TaskVisibilityToggle } from '../../components/TaskVisibilityToggle';
 import { ConfirmPanel } from '../../components/ConfirmPanel';
 import { useModal } from '../../hooks/useModal';
 import { useMenu } from '../../hooks/useMenu';
@@ -486,13 +487,13 @@ const ProjectColumn: React.FC<{
       </label>
       {props.starred.length > 0 && (
         <div>
-          <h3 className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-text-muted">Starred</h3>
+          <h3 className="px-2 pb-1 text-[11px] font-semibold text-text-secondary">Starred</h3>
           <ul aria-label="Starred projects" className="space-y-0.5">{props.starred.map(item)}</ul>
         </div>
       )}
       <div>
         <div className="flex items-center justify-between px-2 pb-1">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">All · {props.total}</h3>
+          <h3 className="text-[11px] font-semibold text-text-secondary">All · {props.total}</h3>
           <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-text-secondary"
             title="Hides projects with no open task the lists show. The task picker follows the same setting.">
             <input type="checkbox" checked={props.hideEmpty} onChange={e => props.onHideEmpty(e.target.checked)} className="accent-primary" />
@@ -511,8 +512,6 @@ const ProjectColumn: React.FC<{
   );
 };
 
-const PILL_ON = 'border-focus/40 bg-select text-text-primary';
-const PILL_OFF = 'border-border-dark text-text-secondary hover:text-text-primary';
 
 const TaskFilters: React.FC<{
   query: string;
@@ -530,18 +529,7 @@ const TaskFilters: React.FC<{
         aria-label="Search this project"
         className="min-w-0 flex-1 bg-transparent text-xs text-text-primary placeholder:text-text-muted focus:outline-none" />
     </label>
-    <div role="group" aria-label="Whose tasks" className="flex items-center gap-1"
-      title="Your own tasks are always listed. The bar's own picker follows the same setting.">
-      <span className={`rounded-full border px-2.5 py-1 text-[11px] ${PILL_ON}`}>✓ {WhoseWord.MINE}</span>
-      {([['unassigned', WhoseWord.UNASSIGNED], ['others', WhoseWord.TEAMMATES]] as const).map(([field, label]) => (
-        <button key={field} type="button" aria-pressed={visibility[field]}
-          onClick={() => onVisibility({ ...visibility, [field]: !visibility[field] })}
-          className={`rounded-full border px-2.5 py-1 text-[11px] ${visibility[field] ? PILL_ON : PILL_OFF}`}>
-          {visibility[field] ? '✓ ' : ''}{label}
-        </button>
-      ))}
-      {hiddenByWho > 0 && <span className="text-[11px] text-text-muted">{hiddenByWho} hidden</span>}
-    </div>
+    <TaskVisibilityToggle visibility={visibility} onChange={onVisibility} hiddenCount={hiddenByWho} />
     <select aria-label="State" value={state} onChange={e => onState(e.target.value as StateFilter)} className={SETTING_SELECT_CLASS}>
       {STATE_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select>

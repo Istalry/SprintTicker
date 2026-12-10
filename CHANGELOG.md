@@ -4,6 +4,19 @@
 
 ### Changed
 
+- **One clear next step on a card.** The card for a task that left your
+  list makes **Keep timing on it** its main button, at the right, and the
+  session card no longer repeats it underneath until you choose. In the
+  first run, **Test connection** is the main button until it passes, then
+  **Continue**.
+- **History says the interruptions to place in one line**, with
+  **↳ Place…**; the full list stays on Today and in End my day. Every view
+  of History used to repeat Today's whole card.
+- **The same pieces everywhere.** The task picker's **Unassigned** and
+  **Teammates'** are pills, as in Tasks; section labels are no longer in
+  capitals (*All · 3*, *BUSY Bar*); and the folds in Today, the week and
+  Add time use drawn icons rather than text symbols.
+
 - **History edits an entry the same way everywhere.** The day's strip now
   works as the calendar does: a click selects an entry, with a handle at
   each end, and selects its row in the table too; drag it or a handle to

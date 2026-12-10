@@ -39,6 +39,21 @@ describe('First run', () => {
       expect(continueButton().disabled).toBe(false);
     });
 
+    it('MainButton_TheTestUntilItPasses_ThenContinue', async () => {
+      open();
+      await chooseJira();
+      const test = () => screen.getByRole('button', { name: 'Test connection' });
+
+      // 2.1: the step to take is the light button, never a Continue that cannot be pressed.
+      expect(test().className).toContain('bg-primary');
+      expect(continueButton().className).not.toContain('bg-primary');
+
+      click('Test connection');
+      await screen.findByRole('status');
+      expect(continueButton().className).toContain('bg-primary');
+      expect(test().className).not.toContain('bg-primary');
+    });
+
     it('SprintTickerServer_TestNamesTheServer_ContinueSavesIt', async () => {
       const { bridge } = open({
         testProviderConnection: vi.fn().mockResolvedValue({ ok: true, userName: 'Ada Lovelace', projectCount: 2, serverName: 'Team Tracker' })

@@ -40,14 +40,14 @@ describe('TaskPicker task visibility', () => {
 
     expect(titlesInOrder()).toEqual(['Mine todo', 'Free todo']);
     expect(screen.getAllByTestId('task-owner').map(el => el.textContent)).toEqual(['Unassigned']);
-    expect(screen.getByText('(1 hidden)')).toBeTruthy();
+    expect(screen.getByText('1 hidden')).toBeTruthy();
   });
 
   it('Tick_Teammates_ShowsTheirWorkWithTheirNameAndStoresTheChoice', async () => {
     const bridge = installElectronApi(picker());
     await openOnTheTasks();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: /Teammates/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Teammates/ }));
 
     expect(await screen.findByText('Alice busy')).toBeTruthy();
     expect(screen.getByText('Alice Martin')).toBeTruthy();
@@ -63,7 +63,7 @@ describe('TaskPicker task visibility', () => {
     act(() => bridge.emit('onTaskVisibility', { unassigned: false, others: false }));
 
     expect(titlesInOrder()).toEqual(['Mine todo']);
-    expect(screen.getByText('(2 hidden)')).toBeTruthy();
+    expect(screen.getByText('2 hidden')).toBeTruthy();
   });
 });
 
