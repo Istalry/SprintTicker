@@ -98,14 +98,17 @@ export class UpdateChecker {
   }
 
   /**
-   * Performs one check.
+   * Performs one check. The switch is about the *automatic* check: a check
+   * the user asks for (`manual`, Settings' Check now) asks even when it is
+   * off -- the click is the consent -- where it used to answer "Automatic
+   * checking is off" and ask nothing.
    *
    * @throws {UpdateCheckError} if the request failed, timed out, or returned
    * something this cannot read. The caller decides what to show; it must not
    * decide that a failure means there is no update.
    */
-  public async checkForUpdate(): Promise<UpdateStatusDTO> {
-    if (!this.isEnabled()) {
+  public async checkForUpdate(options: { manual?: boolean } = {}): Promise<UpdateStatusDTO> {
+    if (!options.manual && !this.isEnabled()) {
       return { status: 'disabled', currentVersion: this._currentVersion };
     }
 

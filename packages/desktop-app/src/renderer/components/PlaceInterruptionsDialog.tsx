@@ -6,6 +6,7 @@ import { localDateKey } from '../../shared/local-date';
 import { closedWeekWarning, isInClosedWeek } from '../../shared/closed-week';
 import { KEEP_AS_OWN_ENTRY, Verb, keepAsOwnEntryMeaning } from '../../shared/words';
 import { formatHoursMinutes, formatDay, formatHoursAndMinutes, ipcErrorMessage } from '../utils/formatters';
+import { DISMISS_BUTTON } from './button-classes';
 import { TaskPicker } from './TaskPicker';
 import { ConfirmDialog } from './ConfirmPanel';
 
@@ -204,18 +205,26 @@ export const PlaceInterruptionsDialog: React.FC<PlaceInterruptionsDialogProps> =
         </div>
 
         <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-border-dark">
-          <span className="text-[11px] text-text-secondary">{chosen.length} chosen · {waiting.length - chosen.length} left</span>
+          <span id="place-progress" className="text-[11px] text-text-secondary">
+            {chosen.length === 0 ? 'Choose a task for each' : `${chosen.length} chosen`} · {waiting.length - chosen.length} left
+          </span>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={close} className="px-3 py-1.5 text-xs rounded-lg text-text-secondary hover:text-white">
+            <button type="button" onClick={close} className={DISMISS_BUTTON}>
               {asWindow ? 'Later' : 'Close'}
             </button>
             <button
               type="button"
               disabled={chosen.length === 0 || busy}
               onClick={confirmPlace}
-              className="px-3 py-1.5 text-xs font-bold rounded-lg bg-primary text-dark-900 disabled:opacity-40"
+              aria-describedby={chosen.length === 0 ? 'place-progress' : undefined}
+              // The main button only once it can place (2.1): a grey fill
+              // reading "choose a task for each" was an instruction on a
+              // button that could not be pressed. What to do is beside it.
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg ${chosen.length === 0
+                ? 'border border-border-dark text-text-secondary disabled:opacity-60'
+                : 'bg-primary text-dark-900 hover:bg-primary/90 disabled:opacity-40'}`}
             >
-              {chosen.length === 0 ? `${Verb.PLACE}: choose a task for each` : `${Verb.PLACE} ${chosen.length} · ${formatHoursAndMinutes(chosenSeconds)}`}
+              {chosen.length === 0 ? Verb.PLACE : `${Verb.PLACE} ${chosen.length} · ${formatHoursAndMinutes(chosenSeconds)}`}
             </button>
           </div>
         </div>

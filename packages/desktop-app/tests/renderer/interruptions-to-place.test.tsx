@@ -265,14 +265,16 @@ describe('Work History, interruptions to place', () => {
       fireEvent.click(screen.getByRole('button', { name: `Choose a task for ${name}` }));
       await pick();
     };
-    const placeButton = () => screen.getByRole('button', { name: /^Place(:| \d+ ·)/ });
+    const placeButton = () => screen.getByRole('button', { name: /^Place($| \d+ ·)/ });
 
     it('Opens_ARowEach_NothingChosen', async () => {
       const { dialog } = await placeAll();
 
-      expect(within(dialog).getByText('0 chosen · 2 left')).toBeTruthy();
+      expect(within(dialog).getByText('Choose a task for each · 2 left')).toBeTruthy();
       expect(within(dialog).getAllByText('Choose a task ▾')).toHaveLength(2);
       expect((placeButton() as HTMLButtonElement).disabled).toBe(true);
+      // 2.1: not the main button until it can place.
+      expect(placeButton().className).not.toContain('bg-primary');
     });
 
     it('OneRowChosen_PlacesItAlone_TheOtherWaits', async () => {
@@ -280,6 +282,7 @@ describe('Work History, interruptions to place', () => {
 
       await chooseFor('Call with Marc');
       expect(screen.getByText('1 chosen · 1 left')).toBeTruthy();
+      expect(placeButton().className).toContain('bg-primary');
       fireEvent.click(placeButton());
 
       await waitFor(() => expect(bridge.api.placeInterruption).toHaveBeenCalledWith('int_2', 'T-9'));

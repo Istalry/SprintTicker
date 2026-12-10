@@ -494,7 +494,9 @@ were. **History** says it in one line -- *⚡ 3 interruptions to place · 45m*
   first part. Nothing is chosen until you click; **Keep as its own entry**
   is in each menu too. Each row has its name to type, since the name is the
   note the provider shows; a name you type is kept even if you close the
-  list. **Place N** places those; the others stay to place.
+  list. **Place N** places those; the others stay to place. Until a row
+  has its task, **Place** waits, unlit, and the list says *Choose a task
+  for each*.
 - **⋯** › **Keep as its own entry** keeps its time in your history as an
   entry of its own, a task of your own, never sent to Jira -- nothing is
   deleted.

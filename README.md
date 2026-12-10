@@ -466,8 +466,10 @@ is safe — the database lives in `userData` and an installer does not touch it.
 **This is the app's only outbound connection.** One request to
 `api.github.com` thirty seconds after launch and once a day after that, sending
 nothing but the request itself — no identifier, no usage data, no telemetry.
-Turn it off under **Settings → General → Updates**, which stops the request being
-made rather than hiding its result.
+Turn it off under **Settings → General → Check for updates**, which stops the
+automatic request being made rather than hiding its result. **Check now** still
+asks when you click it, and what it finds reaches the banner and the header's
+**Update** as the daily check does.
 
 A check that fails says so. It never reports "up to date" when it could not find
 out; the previous updater claimed to check and never did, and was deleted for it
@@ -509,7 +511,7 @@ pnpm test
 pnpm test:coverage
 ```
 
-`pnpm test` runs 4190 tests across 207 files for the app -- the main and shared
+`pnpm test` runs 4200 tests across 207 files for the app -- the main and shared
 process code, plus the renderer's views mounted in jsdom (the renderer is not
 counted in coverage) -- then the animation studio's 117 across 6 files, the
 Stream Deck plugin's 320 across 8, and the AI agent client's 24 in 1;

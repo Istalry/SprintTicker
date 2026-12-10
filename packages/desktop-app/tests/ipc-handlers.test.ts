@@ -1196,6 +1196,19 @@ describe('IPC handlers', () => {
       });
     });
 
+    it('CheckForUpdate_Found_AsksAsTheUser_AndTellsEveryWindow', async () => {
+      const found: UpdateStatusDTO = { status: 'update-available', currentVersion: '9.9.9', latestVersion: '10.0.0', releaseUrl: 'https://github.com/Istalry/SprintTicker/releases/tag/v10.0.0' };
+      const checkForUpdate = vi.fn().mockResolvedValue(found);
+      build({ updateChecker: { checkForUpdate, isEnabled: () => false, setEnabled: vi.fn() } });
+
+      await expect(invoke(IPCChannel.CHECK_FOR_UPDATE)).resolves.toEqual(found);
+
+      // Asked for, so it asks with the automatic check off; and the banner
+      // and the header hear it, not only Settings' row.
+      expect(checkForUpdate).toHaveBeenCalledWith({ manual: true });
+      expect(sentOn(IPCChannel.ON_UPDATE_STATUS)).toEqual([found]);
+    });
+
     it('GetSystemLocale_AnswersWindowsRegionalFormat', async () => {
       // Not the app's locale, which is en-US everywhere once only en-US ships.
       await expect(invoke(IPCChannel.GET_SYSTEM_LOCALE)).resolves.toBe('fr-BE');

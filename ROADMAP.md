@@ -1389,7 +1389,7 @@ Ordered; each says what has to be true first.
 ## Test coverage: 80/70 reached on the honest metric
 
 **Done**, as of the Jira provider, and raised again since. The suite measures
-**93.49 statements / 87.22 branches / 94.12 functions / 95.88 lines across 4190
+**93.5 statements / 87.22 branches / 94.12 functions / 95.88 lines across 4200
 tests in 207 files** (2026-12-10, with History's one way of editing an entry), and the floor is
 ratcheted to 92 / 85 / 90 / 93.5.
 

@@ -8,7 +8,10 @@
   list makes **Keep timing on it** its main button, at the right, and the
   session card no longer repeats it underneath until you choose. In the
   first run, **Test connection** is the main button until it passes, then
-  **Continue**.
+  **Continue**; first run's other buttons (**Install the plugin**, **Back**)
+  no longer look disabled. The Place list's **Place** lights up once a row
+  has its task, instead of a grey button reading *choose a task for
+  each*.
 - **History says the interruptions to place in one line**, with
   **↳ Place…**; the full list stays on Today and in End my day. Every view
   of History used to repeat Today's whole card.
@@ -71,6 +74,10 @@
 
 ### Fixed
 
+- **Check now finds an update even with automatic checks off.** It used to
+  answer *Automatic checking is off* and ask nothing. And an update it finds
+  now shows in the banner and the header's **Update** too, not only in its
+  Settings row.
 - **Short entries no longer hide each other in the calendar.** An entry of
   a few seconds is drawn as tall as several minutes, and it covered the
   next entry, or the running one; such blocks now sit side by side.

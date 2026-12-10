@@ -7,8 +7,10 @@ export const FIRST_RUN_STEPS = 3;
 /** The buttons every step shares. */
 export const primaryButton =
   'px-4 py-2 bg-primary hover:bg-primary/90 disabled:opacity-40 text-dark-900 text-xs font-semibold rounded-lg transition-all';
+// Settings' button, in white (2.1): grey text on the dark fill read as
+// disabled -- Install the plugin, Back.
 export const secondaryButton =
-  'px-3 py-2 bg-dark-700 hover:bg-dark-600 text-text-secondary hover:text-white text-xs font-semibold rounded-lg border border-border-dark transition-all';
+  'px-3 py-2 bg-dark-700 hover:bg-dark-600 text-text-primary text-xs font-semibold rounded-lg border border-border-dark transition-all disabled:opacity-50';
 export const quietButton = DISMISS_BUTTON;
 export const fieldClass =
   'w-full bg-dark-900 border border-border-field rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-focus';

@@ -1524,16 +1524,22 @@ export class IPCHandlerRegistry {
         return { status: 'disabled', currentVersion };
       }
 
+      let status: UpdateStatusDTO;
       try {
-        return await this.updateChecker.checkForUpdate();
+        status = await this.updateChecker.checkForUpdate({ manual: true });
       } catch (err) {
         // Translated here rather than swallowed. The checker throws when it
         // could not find out, and reporting that as "up to date" is precisely
         // the lie that got the previous updater deleted (audit F-18).
         const reason = err instanceof Error ? err.message : String(err);
         console.warn(`[Main] Update check failed: ${reason}`);
-        return { status: 'failed', currentVersion, reason };
+        status = { status: 'failed', currentVersion, reason };
       }
+      // Told to every window as the daily check is: an update Check now
+      // found showed in its Settings row alone, never in the banner or the
+      // header's Update.
+      this.broadcastUpdateStatus(status);
+      return status;
     });
 
     ipcMain.handle(IPCChannel.GET_SYSTEM_LOCALE, async (): Promise<string> => app.getSystemLocale());

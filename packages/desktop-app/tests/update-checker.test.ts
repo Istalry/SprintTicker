@@ -84,6 +84,18 @@ describe('UpdateChecker', () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
+  it('CheckForUpdate_DisabledButAskedFor_StillAsks', async () => {
+    const fetchFn = stubFetch(releaseResponse('v9.9.9'));
+    const checker = new UpdateChecker('1.0.0', settingsRepo, fetchFn);
+    checker.setEnabled(false);
+
+    const result = await checker.checkForUpdate({ manual: true });
+
+    // The switch stops the automatic check; Check now is the user asking.
+    expect(result.status).toBe('update-available');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
   /**
    * The service this replaces logged "checking for updates" and never checked
    * (audit F-18). Every failure below must be distinguishable from "up to

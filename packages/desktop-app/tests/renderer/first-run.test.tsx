@@ -207,6 +207,8 @@ describe('First run', () => {
       await waitFor(() => expect(box(/A BUSY Bar/).checked).toBe(true));
       fireEvent.click(box(/A Stream Deck/));
 
+      // 2.1: white, as Settings' buttons; grey on the dark fill read as disabled.
+      expect(screen.getByRole('button', { name: 'Install the plugin' }).className).toContain('text-text-primary');
       click('Install the plugin');
 
       expect(bridge.api.installDeckPlugin).toHaveBeenCalledTimes(1);
