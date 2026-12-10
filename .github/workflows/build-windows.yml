@@ -135,23 +135,24 @@ jobs:
       # repository secrets is the entire change on the day a certificate
       # exists -- no edit to electron-builder.json.
       #
-      # --publish never matters here and only here: the release below is created
-      # explicitly with gh, so electron-builder must never try to publish and
-      # never needs a token of its own.
+      # package:win passes electron-builder --publish never itself: the
+      # release below is created explicitly with gh, so electron-builder must
+      # never try to publish and never needs a token of its own. On a tag
+      # with CI=true it otherwise publishes implicitly and fails asking for a
+      # GH_TOKEN.
       #
-      # No `--` before it. pnpm forwards a literal `--` to the script rather
-      # than consuming it, so `pnpm package:win -- --publish never` ran
-      # `electron-builder --win "--" "--publish" "never"`, where none of it
-      # parsed as a flag. electron-builder then saw CI=true, fell back to its
-      # implicit publishing, and failed asking for a GH_TOKEN.
+      # Never append the flag here. pnpm forwards extra arguments to the
+      # *last* command of the script's && chain: once that was electron-builder,
+      # but since signing (2.1.0) it is sign-update.js, so the flag never
+      # reached electron-builder and v2.1.0's first build failed exactly so.
+      # Before that, `pnpm package:win -- --publish never` had passed a
+      # literal `--` that made none of it parse as a flag.
       #
       # A local build cannot reveal this: implicit publishing only triggers when
       # CI is set, so the same broken command succeeds on a developer machine
-      # and fails on a runner. Verified by running it: pnpm forwards the args
-      # through both the root script and the workspace filter to the last
-      # command of the && chain, which is electron-builder.
+      # and fails on a runner.
       - name: Package
-        run: pnpm package:win --publish never
+        run: pnpm package:win
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}

@@ -115,8 +115,12 @@ overrides:
   #    universal builds -- a path a Windows-only build never runs. It calls
   #    only `minimatch(path, pattern, { matchBase: true })`, unchanged in 11.
   # 3.x and 5.x are outside the advisory's range (>=7.0.0) and stay.
-  minimatch@10: '^11.0.5'
-  minimatch@9: '^11.0.5'
+  # <=11.0.9: a crafted pattern's proto key bypasses the shared matcher
+  # cache's weighting, GHSA-3924-r96c-gp9w (2026-12-10). Fixed in 11.0.10,
+  # so every 11 copy, ESLint's own included, is held to it.
+  minimatch@11: '^11.0.10'
+  minimatch@10: '^11.0.10'
+  minimatch@9: '^11.0.10'
 
   # <7.5.24: a non-finite PAX size (Infinity) passes validation and loses
   # entries on extraction, GHSA-ph3c-p786-j4rp -- the one advisory of the
@@ -165,3 +169,13 @@ overrides:
 #    extracts only what electron-builder downloads itself (a .tar.gz toolchain;
 #    Electron comes as a zip on Windows) and builds tar targets we do not
 #    make; node-gyp never runs here. Drop it when electron-builder moves to 8.
+#    Six more of the same kind on 2026-12-10 (GHSA-9hmx-4f52-v64x,
+#    -xm6h-2993-3ch9, -9239-v992-p74f, -343g-5v7x-x325, -5qxq-cgm8-6j7r; and
+#    -7c32-79xj-j3jp moved to 8.0.2), also fixed only in 8. electron-builder
+#    27 asks for tar ^8, but is an alpha (27.0.0-alpha.17): not for a release.
+#  - glob <=14.0.5, GHSA-c6wh-w8c3-cv3g, an absolute `ignore` pattern is
+#    skipped when the root or cwd path contains braces (2026-12-10). Via
+#    glob 7.2.3 under @electron/asar 3 (electron-builder 26) and rimraf 2 under
+#    electron-winstaller, which never runs here. Fixed only in 14.0.6, seven
+#    majors away with another API; asar 3 passes no `ignore` and crawls our
+#    own build folder. Leaves with electron-builder 27, whose asar is 4.
