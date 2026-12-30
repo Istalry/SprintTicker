@@ -1061,6 +1061,25 @@ changing it:
   A surface that reads the session works unchanged; one that needs the
   held task reads `interruption.interruptedTaskKey`, never a second
   `getCurrentSession`. Inside the engine, use `sessionView()`.
+- **Several sessions can be open; one is the main one** (2026-12-30).
+  `getCurrentSession()` is the main task or the running interruption, and a
+  command without a session id acts on it. Five things follow:
+  - **Anything about "the open session" is asked of every one.** What must
+    hold for each -- lunch, the wrap-up, the prune, the forgotten night --
+    reads `getOpenSessions()`; reading the current one alone leaves the
+    others timing, silently.
+  - **"Another session started" is a new id, never a session that is not the
+    one expected.** The others tick every second: compared with the current
+    one, a Stop was final within a second (`finalizeUndoOnStart`), and lunch
+    or the stand-up's end would read a tick as a start.
+  - **What a break holds is the reason of its pause** (`getHeldSessions`),
+    never "every paused session": a task the user paused stays paused.
+    "Not now" must let go of them (`releaseHolds`), or the next start brings
+    them back.
+  - **An end is told once.** Stopping the main task to start another makes a
+    third one the main for an instant: the engine keeps that quiet, or the
+    bar draws it.
+  - **Away still pauses nothing**, however many run.
 - **The set-aside is the stand-up's alone now.** `switchSettingAside` puts
   a task aside to come back, and the stand-up restarts it unless it left
   the lists; an entry an interruption of the model before stored still
@@ -1449,8 +1468,8 @@ the file before trying anything destructive.
 **A build that adds a migration is checked on real data before it ships.**
 `pnpm db:check-migration` copies the database (with its `-wal`), migrates the
 copy, and compares the two sides: no worklog lost except to a recovered
-session, no second of tracked time lost, every orphaned task id named, at most
-one open session, no foreign key broken, no row of the provider queue
+session, no second of tracked time lost, every orphaned task id named, no open
+session lost (at most one before version 20), no foreign key broken, no row of the provider queue
 lost. The rules are
 `src/main/db/migration-check.ts`, tested, and hold any future migration to the
 same standard; the script only copies and prints. Migrations 5, 6, 8, 9, 10, 11,
@@ -1588,7 +1607,28 @@ the later one's first send waits until one of them is corrected
 Touching is not overlapping, and two pieces of one session never overlap:
 `splitWork` settles rounding on the longest piece, which can run a second
 into the next. Keep the TypeScript and the SQL equal -- `overlap.test.ts`
-runs both.
+and `worked-time.test.ts`, on random days, run both. Three exceptions, each
+with its trap:
+- **Tasks started alongside each other may overlap, and are all sent.** The
+  link is between *sessions* (`session_links`, written at the start by
+  `linkWithOpen`), never on an entry: a correction, a split, a move and an
+  undo keep `session_id`, so none can lose it. Anything that writes an entry
+  of existing work keeps the session id.
+- **On one task, linked entries are held like any other** -- and the
+  *earlier* is the one held when the later was sent already, or moving it
+  there would send the same minutes twice.
+- **An entry's end is not its start plus its length**: its pauses are left
+  out of the length. They are kept with it (`worklogs.pauses`), and what was
+  worked inside a pause, a placed interruption, overlaps nothing. SQL asks
+  the shared function (`share_work`, registered by `DatabaseConnection`), so
+  that rule has one copy; a raw connection has no such function, and a
+  migration must not use it.
+
+**A day's total is its work time, never a sum.** `workTimeSeconds`
+(`shared/worked-time.ts`) counts each hour once, whatever ran in it, the open
+tasks included (`openWorkOf`). A task, a project and what a provider holds
+are sums, so tasks run together add up to more than their day: never compare
+the time sent with the work time. A new total of a day calls that function.
 
 **What a start does at the provider runs from the scheduler, never from
 `startTask`.** In Progress and taking an unassigned task wait for
@@ -1675,7 +1715,7 @@ Three things follow:
   for both. A list that reads tasks without them shows a teammate's work the
   user hid, in an order the bar does not use.
 
-**The sync never retires the task of the open session.** A task reassigned,
+**The sync never retires the task of an open session**, however many are open. A task reassigned,
 closed or moved on the provider leaves the user's scope, and the prune used
 to retire it mid-session -- deleted, when nothing was logged on it yet -- so
 finishing it as done found no row and silently did nothing.

@@ -70,7 +70,9 @@ describe('Today entries', () => {
 
   it('Header_CountsTheDay_RunningAndToPlaceIncluded', async () => {
     installElectronApi({ getInterruptionsToPlace: vi.fn().mockResolvedValue([TO_PLACE]) });
-    render(<TodayEntries session={RUNNING} worklogs={[PF, OPS]} />);
+    // Over before the interruption: the minutes two entries share count once.
+    const morning = { ...PF, startedAtUtc: at(12, 0) };
+    render(<TodayEntries session={RUNNING} worklogs={[morning, OPS]} />);
 
     // 1h 40m + 20m logged, 1h running, 45m to place; only PF-31 is at the provider.
     expect(await screen.findByText('3h 45m · 1h 40m sent · 45m to place')).toBeTruthy();

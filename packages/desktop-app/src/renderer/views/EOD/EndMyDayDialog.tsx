@@ -4,8 +4,8 @@ import { Moon, X } from 'lucide-react';
 import type { ActiveSessionDTO, ScheduleSettingsDTO, WorklogDTO } from '../../../shared/dtos';
 import { localDateKey, localMidnight } from '../../../shared/local-date';
 import { endOfDayFigures, EndOfDayFigures } from '../../../shared/day-summary';
+import { isSendable, openWorkOf } from '../../../shared/worked-time';
 import { dayGaps, gapSeconds, Span, spanOf, workingWindow } from '../../../shared/day-gaps';
-import { OWN_PROJECT_PROVIDER_ID } from '../../../shared/local-provider';
 import { formatHoursAndMinutes, formatHoursMinutes, formatLongDay, ipcErrorMessage } from '../../utils/formatters';
 import { InterruptionsToPlace, useInterruptionsToPlace } from '../../components/InterruptionsToPlace';
 import { syncBadgeLabel } from '../../components/SyncBadge';
@@ -132,14 +132,13 @@ const EndMyDay: React.FC<EndMyDayDialogProps> = ({ onClose, onLater, onEnded, on
   }), [end, onClose]);
 
   const session = day?.session ?? null;
-  const running = session
-    ? {
-      elapsedSeconds: session.elapsedSeconds,
-      interruption: Boolean(session.interruption),
-      sendable: !session.isAdHoc && session.providerId !== OWN_PROJECT_PROVIDER_ID
-    }
-    : null;
-  const figures = endOfDayFigures(day?.entries ?? [], running, waiting.reduce((sum, w) => sum + w.durationSeconds, 0));
+  const interruption = Boolean(session?.interruption);
+  // Every task open: each is stopped and sent. An interruption is counted
+  // alone, to place, as its line says.
+  const open = openWorkOf(session)
+    .filter(work => !interruption || work.sessionId === session?.sessionId)
+    .map(({ durationSeconds, ...work }) => ({ ...work, elapsedSeconds: durationSeconds, interruption }));
+  const figures = endOfDayFigures(day?.entries ?? [], open, waiting.reduce((sum, w) => sum + w.durationSeconds, 0));
   const summary = [
     `${formatHoursAndMinutes(figures.loggedSeconds)} logged`,
     figures.sentSeconds > 0 ? `${formatHoursAndMinutes(figures.sentSeconds)} sent to ${provider}` : null,
@@ -162,7 +161,7 @@ const EndMyDay: React.FC<EndMyDayDialogProps> = ({ onClose, onLater, onEnded, on
     ? null
     : session.interruption
       ? 'running · stops, then waits to be placed'
-      : running?.sendable
+      : isSendable(session)
         ? `running · stops, stays open, and is sent`
         : 'running · stops, kept in SprintTicker';
   const stops = session && !session.interruption ? session.taskKey : null;

@@ -1340,7 +1340,13 @@
       the error a timesheet reviewer finds first, so the later of two overlapping
       entries says <strong>Waiting to send · overlaps PF-31</strong> and is not sent until you correct
       one of them; then it goes. A correction that would make two entries overlap
-      says so before you save it. Entries already sent stay as they are.</p>
+      says so before you save it. Entries already sent stay as they are. An
+      interruption placed on another task overlaps nothing: its minutes are out of
+      the task it interrupted, and both are sent.</p>
+      <p>🕒 <strong>A day counts each hour once.</strong> When two entries share an hour, each task
+      keeps its own time, and the total of the day and of the week counts that
+      hour once. So the tasks of a day can add up to more than its total. Jira and
+      OpenProject add up the entries themselves.</p>
       <p>✏️ <strong>Correct or delete an entry</strong> with <strong>Correct…</strong> and <strong>Delete…</strong> in ⋯ on
       its row. A correction changes the duration, the start or the note. It
       applies here at once and reaches Jira or OpenProject behind the entry&#39;s own
@@ -2818,6 +2824,28 @@
       back and <code>stopSessionAt</code> can log past it. Pauses from before resumes were
       recorded are known only as a total, which <code>getClosedPauses</code> places at the
       start.</p>
+      <p><strong>Several tasks can be timed at once</strong> (2026-12-30), one open session per
+      task. One of them is the <strong>main</strong> one: the last started, or the one chosen
+      with <code>setMainSession</code>, kept in <code>active_sessions.main_rank</code> so a restart
+      remembers it. <code>getCurrentSession()</code> answers the main one (or the running
+      interruption), <code>getOpenSessions()</code> all of them, the main one first, and a
+      command that names no session acts on the main one. So a surface that knows
+      one session works unchanged; the others are reached by session id
+      (<code>pauseSession(reason, id)</code>, <code>stopSession(…, { sessionId })</code>). Nothing in the
+      window, the bar, the deck or the command line does so yet. The rules:</p>
+      <ul>
+      <li><strong>A normal start replaces only the main task.</strong> <code>startTask(…, { alongside: true })</code> replaces none. A task already open goes on, resumed if it was
+      paused; it never gets a second timer.</li>
+      <li><strong>A paused main task stays the main one.</strong> When the main one ends, a task
+      still running takes its place before a paused one (<code>followMain</code>).</li>
+      <li><strong>A break holds every running task</strong>, by the reason of its pause
+      (<code>interruption</code>, <code>lunch</code>), and coming back brings back those and no other
+      (<code>getHeldSessions</code>): Back, Resume without a name, or a start. &quot;Not now&quot;
+      leaves them paused for good (<code>releaseHolds</code>). Starting alongside is refused
+      during an interruption, as every start there is.</li>
+      <li><strong>The tick runs while anything runs</strong>, and is told only while the session
+      shown moves: with the main task paused, nothing on screen changes.</li>
+      </ul>
       <p>A worklog belongs to the day it began (<code>started_at_utc</code>), as Jira&#39;s <code>started</code>
       and OpenProject&#39;s <code>spentOn</code> file it; History and the end-of-day summary
       used to file it on its stop. So a session never ends as a worklog across local
@@ -2942,7 +2970,12 @@
       reached the provider is never taken back here only. A Done transition waits
       with the stop (<code>StopOptions.holdRemote</code>) and runs when the action is final:
       the window ends, another action is offered, or the app quits. Starting a
-      session makes a held stop final, since undoing it would open a second one.
+      session makes a held stop final (<code>finalizeUndoOnStart</code>): the user has moved
+      on. The tasks still running beside the one stopped are not new ones -- the
+      action names them (<code>UndoableAction.leavesOpen</code>), since the engine&#39;s listeners
+      hear a tick of theirs every second. End my day stops every open session in
+      one transaction (<code>stopEverySession</code>), paused ones too, and one Undo reopens
+      them all.
       The bar&#39;s own STOP and DROP are not undoable yet (P14).</p>
       <p><strong>A start moves the task only once it was timed</strong> (S20). In Progress
       (<code>takeUpTask</code>) and taking an unassigned task (<code>claimTask</code>) used to run in
@@ -2950,9 +2983,9 @@
       same. Now the engine hands them to a <code>SideEffectScheduler</code>, which runs them
       once the session&#39;s <code>elapsedSeconds</code> -- pauses left out -- reaches
       <code>start_side_effects.afterSeconds</code> (120 by default, read at each tick, so
-      Settings applies at once). A stop, a discard or a switch cancels them; the
-      scheduler checks the session id on every tick, so a run never lands on the
-      next session. Turned off (<code>enabled: false</code>) nothing runs. A stop undone
+      Settings applies at once). Each open session has its own wait, by its id: a
+      stop, a discard or a switch cancels only its own, and a run never lands on
+      the next session. Turned off (<code>enabled: false</code>) nothing runs. A stop undone
       before its time reschedules the rest.</p>
       <p><strong>Done goes to the project&#39;s own state.</strong> <code>done_state_by_project</code> keeps an
       override per project; the engine names the session&#39;s project when it moves a
@@ -2968,9 +3001,25 @@
       the worklog reads <code>held-overlap</code> with the other entry&#39;s key. Correcting
       either releases it at the next pass. Entries already sent stay sent, and
       their corrections go; the window warns before saving a correction that
-      would overlap.</p>
-      <p><strong>The tracked task survives the prune.</strong> The engine names it
-      (<code>protectTasks</code>), and a sync that no longer finds it -- reassigned, closed or
+      would overlap. Two entries that share minutes are not held when:</p>
+      <ul>
+      <li>they are of two tasks the user started alongside each other:
+      <code>linkWithOpen</code> records each new session with every other one open
+      (<code>session_links</code>), and the entries of both keep their session&#39;s id through
+      corrections, splits and moves. Moved onto one task they are held again,
+      the earlier one if the later was sent already;</li>
+      <li>one was worked inside the other&#39;s pause, as a placed interruption is.
+      <code>worklogs.pauses</code> says when an entry was really worked, and the queue&#39;s SQL
+      asks <code>shared/worked-time.ts</code> through the function <code>share_work</code>.</li>
+      </ul>
+      <p><strong>A day counts each hour once.</strong> <code>workTimeSeconds</code> in
+      <code>shared/worked-time.ts</code> merges the stretches worked, pauses left out, and
+      every total of a day or a week uses it: Today, History, Check my week, End my
+      day, the notice of a closed week and the agent&#39;s. The tasks still open
+      come with the current session (<code>ActiveSessionDTO.openWork</code>). The time of a
+      task, a project and the provider&#39;s row stay sums of entries.</p>
+      <p><strong>A tracked task survives the prune.</strong> The engine names every one with an
+      open session (<code>protectTasks</code>), and a sync that no longer finds it -- reassigned, closed or
       moved -- keeps it and its project, records it as unlisted, and tells the
       engine, which re-sends the session with <code>taskUnlisted</code>. A task reassigned
       while it stays in progress is still found, as a teammate&#39;s: its ownership
@@ -2988,7 +3037,7 @@
       is asked at every sync while it is unlisted, and the session re-sent only
       when the answer changes: asked once, a task reassigned and then closed kept
       &quot;reassigned&quot;, and FINISH sent its transition to a closed work package.
-      Between syncs the engine reads the task being timed once a minute
+      Between syncs the engine reads each task being timed once a minute
       (<code>checkStandingEveryMinute</code>, on its tick; <code>TASK_STANDING_CHECK_MS</code>) through
       <code>OfflineSyncWorker.checkStanding</code>: a task closed or gone joins the unlisted
       set with its reason, an open one has its owner written to its row
@@ -3505,18 +3554,22 @@
       made from the engine&#39;s listener: started there, the listeners after this one
       would still be handed the ended session, and the renderer would draw the idle
       clock over the restarted task. A stand-up stopped by lunch hands lunch the task
-      before it, not the meeting.</p>
+      before it, not the meeting. With several tasks running, it stops them all and
+      starts them again together; those that left the user&#39;s lists are asked about in
+      one question.</p>
       <p>The stand-up keeps that mechanism, the <strong>set-aside</strong>: one <code>set_aside</code>
       setting holding the task to bring back, the session whose end brings it back
-      (<code>endsWith</code>), and why (<code>after</code>). <code>switchSettingAside</code> starts the next session
+      (<code>endsWith</code>), and why (<code>after</code>); <code>also</code> lists the tasks that ran beside it.
+      Lunch&#39;s entry (<code>lunch_resume</code>) has the same shape: one question, whose answer
+      is for every task it paused. <code>switchSettingAside</code> starts the next session
       and stores the one it replaced; it restarts the task itself unless it left
       the user&#39;s lists. An entry stored by an interruption of the model before
       (<code>after: &#39;interruption&#39;</code>) is still honoured, and asks.</p>
       <p><strong>Interruptions are fragments, not sessions</strong> (redesign P6, migration 15).
       Interrupt (<code>ContextScheduleService.interrupt(source, at?)</code>, which the window,
       the mini timer, the tray, the bar, the deck and the shortcut all reach)
-      calls <code>engine.startInterruption</code>: the session open, tracking or paused, is
-      <strong>held</strong> -- paused with a <code>paused_intervals</code> row of reason <code>interruption</code>,
+      calls <code>engine.startInterruption</code>: every session tracking, and the main one
+      even when paused, is <strong>held</strong> -- paused with a <code>paused_intervals</code> row of reason <code>interruption</code>,
       never stopped, nothing logged or sent -- and a row opens in <code>interruptions</code>,
       naming the held session and whether it was already paused. One fragment
       runs at a time, by a partial unique index as for sessions. <strong>Another</strong>
@@ -3701,7 +3754,10 @@
       running session whose last activity was <code>FORGOTTEN_MIN_GAP_MS</code> ago or more is
       paused there and asked with <code>cause: &#39;closed&#39;</code>, whoever is at the machine,
       since nothing watched the presence meanwhile. The minute samples never ask
-      about a same-day gap: with the app running, that is a meeting. The service listens to the engine:
+      about a same-day gap: with the app running, that is a meeting. Several tasks
+      left running are each paused and each asked about, one question at a time, the
+      main one first; the setting then holds a list, and an answer reaches its own
+      session by id. The service listens to the engine:
       anything else done to the session answers the question. Its bar listener is prepended to
       the driver&#39;s <code>input</code> event, ahead of <code>InputDecoder</code>&#39;s, so a first press that
       resumes the session does not hide that it was left running.</p>
@@ -3818,7 +3874,7 @@
       </tr>
       <tr>
       <td align="left"><code>active_sessions</code></td>
-      <td align="left">Every session — <code>TRACKING</code> / <code>PAUSED</code> / <code>COMPLETED</code>. At most one is open (<code>TRACKING</code> or <code>PAUSED</code>), by a partial unique index. <code>provider_id</code> is where its time goes, read from its project when it starts. <code>previous_task_id</code> is the task of the session <code>startTask</code> stopped to start it (migration 14). <code>note</code> is the note it was started with, its entry&#39;s comment (migration 18). Recent tasks are read from here, with no table of their own</td>
+      <td align="left">Every session — <code>TRACKING</code> / <code>PAUSED</code> / <code>COMPLETED</code>. Several can be open (<code>TRACKING</code> or <code>PAUSED</code>), at most one per task, by a partial unique index; <code>main_rank</code> orders them, the highest being the main one (migration 20). <code>provider_id</code> is where its time goes, read from its project when it starts. <code>previous_task_id</code> is the task of the session <code>startTask</code> stopped to start it (migration 14). <code>note</code> is the note it was started with, its entry&#39;s comment (migration 18). Recent tasks are read from here, with no table of their own</td>
       </tr>
       <tr>
       <td align="left"><code>task_stars</code></td>
@@ -3834,7 +3890,11 @@
       </tr>
       <tr>
       <td align="left"><code>worklogs</code></td>
-      <td align="left">Local record of tracked time. Written even when the remote refuses it. <code>task_id</code> is a FK to <code>tasks</code></td>
+      <td align="left">Local record of tracked time. Written even when the remote refuses it. <code>task_id</code> is a FK to <code>tasks</code>; <code>pauses</code> is the pauses inside it as JSON, left out of its length (migration 21)</td>
+      </tr>
+      <tr>
+      <td align="left"><code>session_links</code></td>
+      <td align="left">The sessions that ran alongside each other, one row each way (migration 21): their entries may overlap and still be sent. No FK, since an interruption&#39;s time carries its fragment&#39;s id</td>
       </tr>
       <tr>
       <td align="left"><code>worklog_sync_queue</code></td>
@@ -3915,12 +3975,24 @@
       No row is rewritten; every fragment so far has no pause.</li>
       <li><code>session-note</code> — <code>active_sessions.note</code>: the note work of the user&#39;s
       own was started with. Null for every session before it.</li>
+      <li><code>own-work-keys</code> — numbers the ad-hoc tasks that shared one key, in the
+      order made, and the open session&#39;s copy with them.</li>
+      <li><code>several-open-sessions</code> — the one-open-session index of migration 6 goes;
+      a partial unique index allows one open session <strong>per task</strong> instead, and
+      <code>active_sessions.main_rank</code> says which is the main one. No row is
+      rewritten: the session open before is the only one, so it is the main one.
+      A build before this one refuses the database.</li>
+      <li><code>worked-together</code> — <code>session_links</code>, and <code>worklogs.pauses</code>, read back for
+      the entries already there from their session&#39;s <code>paused_intervals</code>. An
+      entry that would then end after it was written, one made longer by hand,
+      is left without. No time changes.</li>
       </ol>
       <p><strong>A migration is checked on a copy of real data before it ships.</strong>
       <code>pnpm db:check-migration</code> copies the database, migrates the copy and compares
       counts either side (<code>db/migration-check.ts</code>): every worklog and every second
       kept, apart from worklogs written for recovered sessions; every orphaned task id
-      given a task; at most one open session; no foreign key violation; no row of
+      given a task; no open session lost, except one closed and recovered, and at
+      most one of them before version 20; no foreign key violation; no row of
       the provider queue lost, no project lost. It also reports how many queued sends are tied to
       their worklog. The rules
       name no migration, so a new one is held to them unchanged. The tests prove the
@@ -4146,7 +4218,7 @@
       </thead>
       <tbody><tr>
       <td align="left"><code>session:get-current</code></td>
-      <td align="left">The live session, or <code>null</code></td>
+      <td align="left">The live session, or <code>null</code>. <code>openWork</code> lists every open task and the interruption that runs, each as the entry it would make now: a day&#39;s work time counts them</td>
       </tr>
       <tr>
       <td align="left"><code>session:start-task</code></td>
@@ -4322,7 +4394,7 @@
       </tr>
       <tr>
       <td align="left"><code>session:resolve-forgotten</code></td>
-      <td align="left">Answers it with <code>{ action, endUtc? }</code>: <code>stop</code> or <code>restart</code> log up to <code>endUtc</code> (between the start and now, required), <code>discard</code> keeps nothing, <code>keep</code> counts the whole absence and runs on. <code>later</code> and <code>ask</code> answer nothing: they defer the question to Today&#39;s card and the mini timer and bring it back, <code>ask</code> also bringing the dashboard forward. An unknown action or an end outside the session throws; answers <code>false</code> when nothing is asked any more</td>
+      <td align="left">Answers it with <code>{ action, endUtc?, sessionId? }</code> -- with <code>sessionId</code>, only while that session is the one asked about, since several left running are asked about in turn --: <code>stop</code> or <code>restart</code> log up to <code>endUtc</code> (between the start and now, required), <code>discard</code> keeps nothing, <code>keep</code> counts the whole absence and runs on. <code>later</code> and <code>ask</code> answer nothing: they defer the question to Today&#39;s card and the mini timer and bring it back, <code>ask</code> also bringing the dashboard forward. An unknown action or an end outside the session throws; answers <code>false</code> when nothing is asked any more</td>
       </tr>
       <tr>
       <td align="left"><code>session:on-forgotten-review</code></td>

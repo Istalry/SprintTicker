@@ -2,7 +2,8 @@ import { SyncQueueRecord, WorklogRecord, WorklogRepository } from '../db/reposit
 import { ProviderManager } from '../providers/provider-manager';
 import { ITaskProvider } from '../providers/task-provider-interface';
 import { createId, IdPrefix, isAdHocTaskId } from '../db/id-generator';
-import { ArgumentException, ArgumentNullException, TaskDTO } from '../../shared/dtos';
+import { ArgumentException, ArgumentNullException, PauseIntervalDTO, TaskDTO } from '../../shared/dtos';
+import { pausesOfRest } from '../../shared/worked-time';
 import {
   checkManualWorklog,
   checkWorklogCorrection,
@@ -355,10 +356,12 @@ export class WorklogCorrectionService {
     const { taskId: targetId, ownTitle, ownProject } = this.targetOf(split, ownTaskId);
 
     const comment = worklog.adHoc && worklog.taskTitle ? worklog.taskTitle : worklog.comment;
+    const secondStartUtc = new Date(Date.parse(worklog.startedAtUtc) + pieces.firstSeconds * 1000).toISOString();
+    const pauses = pausesOfRest({ ...worklog, durationSeconds: pieces.firstSeconds }, secondStartUtc);
     const second: ManualWorklogDTO = {
       taskId: targetId,
       durationSeconds: pieces.secondSeconds,
-      startedAtUtc: new Date(Date.parse(worklog.startedAtUtc) + pieces.firstSeconds * 1000).toISOString(),
+      startedAtUtc: secondStartUtc,
       comment
     };
     const destination = this.destinationFor(targetId, ownTitle);
@@ -375,7 +378,7 @@ export class WorklogCorrectionService {
       const shortening = send
         ? this._worklogs.getUnsentCorrectionsOf(worklogId, send.id).find(row => row.operation === 'UPDATE') ?? null
         : null;
-      this.writeEntry(second, secondId, worklog.sessionId, destination, shortening?.id ?? null);
+      this.writeEntry(second, secondId, worklog.sessionId, destination, shortening?.id ?? null, pauses);
     });
 
     if (destination) this._requestDispatch();
@@ -417,7 +420,8 @@ export class WorklogCorrectionService {
     worklogId: string,
     sessionId: string,
     destination: SendDestination | null,
-    waitsFor: string | null
+    waitsFor: string | null,
+    pauses: PauseIntervalDTO[] = []
   ): void {
     this._worklogs.saveWorklog({
       id: worklogId,
@@ -426,7 +430,8 @@ export class WorklogCorrectionService {
       durationSeconds: entry.durationSeconds,
       startedAtUtc: entry.startedAtUtc,
       comment: entry.comment,
-      createdAtUtc: new Date(this._now()).toISOString()
+      createdAtUtc: new Date(this._now()).toISOString(),
+      pauses
     });
     if (destination) {
       this._worklogs.enqueueSyncItem({

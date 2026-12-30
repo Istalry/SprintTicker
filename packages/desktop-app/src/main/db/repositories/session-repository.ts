@@ -7,6 +7,30 @@ import { ActiveSessionDTO } from '../../../shared/dtos';
 /** Why a session paused: the user, or an interruption holding it (migration 15). */
 export type PauseReason = 'user' | 'interruption' | 'lunch' | 'away';
 
+/** An open session's row, as the readers below select it. */
+interface SessionRow {
+  id: string;
+  project_id: string;
+  task_id: string;
+  task_key: string;
+  task_title: string;
+  is_ad_hoc: number;
+  start_time_utc: string;
+  status: 'TRACKING' | 'PAUSED' | 'COMPLETED';
+  total_paused_seconds: number;
+  last_pause_start_utc: string | null;
+  provider_id: string | null;
+  note: string | null;
+}
+
+/** The open sessions, the main one first (migration 20). */
+const OPEN_SESSIONS_SQL =
+  "SELECT * FROM active_sessions WHERE status IN ('TRACKING', 'PAUSED') ORDER BY main_rank DESC, start_time_utc DESC, rowid DESC";
+
+/** One above every open session's rank: whoever gets it is the main one. */
+const NEXT_MAIN_RANK_SQL =
+  "(SELECT COALESCE(MAX(main_rank), 0) + 1 FROM active_sessions WHERE status IN ('TRACKING', 'PAUSED'))";
+
 export class SessionRepository {
   private dbConn: DatabaseConnection;
 
@@ -26,28 +50,42 @@ export class SessionRepository {
   }
 
   /**
-   * Retrieves the currently active or paused tracking session.
+   * Retrieves the main session, tracking or paused: the one a command that
+   * names no task acts on. Several can be open (migration 20).
    * Calculates accurate elapsed time using absolute UTC timestamps.
    */
   public getActiveSession(): ActiveSessionDTO | null {
-    const stmt = this.dbConn.getDb().prepare<[], {
-      id: string;
-      project_id: string;
-      task_id: string;
-      task_key: string;
-      task_title: string;
-      is_ad_hoc: number;
-      start_time_utc: string;
-      status: 'TRACKING' | 'PAUSED' | 'COMPLETED';
-      total_paused_seconds: number;
-      last_pause_start_utc: string | null;
-      provider_id: string | null;
-      note: string | null;
-    }>('SELECT * FROM active_sessions WHERE status IN (\'TRACKING\', \'PAUSED\') ORDER BY start_time_utc DESC LIMIT 1');
+    const row = this.dbConn.getDb().prepare<[], SessionRow>(`${OPEN_SESSIONS_SQL} LIMIT 1`).get();
+    return row ? SessionRepository.toDto(row) : null;
+  }
 
-    const row = stmt.get();
-    if (!row) return null;
+  /** Every open session, tracking or paused, the main one first. */
+  public getOpenSessions(): ActiveSessionDTO[] {
+    return this.dbConn.getDb().prepare<[], SessionRow>(OPEN_SESSIONS_SQL).all().map(SessionRepository.toDto);
+  }
 
+  /** Makes an open session the main one; the choice is stored, so a restart keeps it. */
+  public setMain(sessionId: string): void {
+    this.dbConn.getDb()
+      .prepare(`UPDATE active_sessions SET main_rank = ${NEXT_MAIN_RANK_SQL} WHERE id = ? AND status IN ('TRACKING', 'PAUSED')`)
+      .run(sessionId);
+  }
+
+  /**
+   * Records that a session runs beside every other one open now: the user
+   * started them alongside each other, so their entries may overlap
+   * (`shared/overlap.ts`). A paused one counts, since it may run again.
+   */
+  public linkWithOpen(sessionId: string): void {
+    this.dbConn.getDb().prepare(`
+      INSERT OR IGNORE INTO session_links (session_id, other_id)
+      SELECT @id, id FROM active_sessions WHERE status IN ('TRACKING', 'PAUSED') AND id <> @id
+       UNION ALL
+      SELECT id, @id FROM active_sessions WHERE status IN ('TRACKING', 'PAUSED') AND id <> @id
+    `).run({ id: sessionId });
+  }
+
+  private static toDto(this: void, row: SessionRow): ActiveSessionDTO {
     const startTime = new Date(row.start_time_utc).getTime();
     const now = Date.now();
     let currentPauseDuration = 0;
@@ -83,8 +121,9 @@ export class SessionRepository {
   }
 
   /**
-   * Creates a new tracking session. `previousTaskId` is the task of the
-   * session stopped to start this one (migration 14); written once, here.
+   * Creates a new tracking session, which becomes the main one: the last one
+   * started is, until the user chooses another. `previousTaskId` is the task
+   * of the session stopped to start this one (migration 14); written once, here.
    */
   public saveSession(session: Omit<ActiveSessionDTO, 'elapsedSeconds'>, previousTaskId?: string): void {
     if (!session.sessionId || !session.taskId || !session.projectId) {
@@ -94,8 +133,8 @@ export class SessionRepository {
     const stmt = this.dbConn.getDb().prepare(`
       INSERT INTO active_sessions (
         id, project_id, task_id, task_key, task_title, is_ad_hoc, start_time_utc, status, total_paused_seconds,
-        last_pause_start_utc, provider_id, previous_task_id, note
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        last_pause_start_utc, provider_id, previous_task_id, note, main_rank
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEXT_MAIN_RANK_SQL})
       ON CONFLICT(id) DO UPDATE SET
         status = excluded.status,
         start_time_utc = excluded.start_time_utc,
@@ -219,6 +258,17 @@ export class SessionRepository {
        WHERE id = (SELECT MAX(id) FROM paused_intervals WHERE session_id = ?) AND resumed_at_utc IS NULL
     `).get(sessionId);
     return row?.reason ?? null;
+  }
+
+  /**
+   * Gives the session's open pause another reason, its span untouched: a task
+   * a break held, once the user has chosen to leave it paused.
+   */
+  public setOpenPauseReason(sessionId: string, reason: PauseReason): void {
+    this.dbConn.getDb().prepare(`
+      UPDATE paused_intervals SET reason = ?
+      WHERE id = (SELECT MAX(id) FROM paused_intervals WHERE session_id = ?) AND resumed_at_utc IS NULL
+    `).run(reason, sessionId);
   }
 
   /**

@@ -1,8 +1,9 @@
 import { DatabaseConnection } from '../database-connection';
-import { ArgumentNullException, WeekChangeDTO } from '../../../shared/dtos';
+import { ArgumentNullException, PauseIntervalDTO, WeekChangeDTO } from '../../../shared/dtos';
 import { localDateKey, localDayBoundsUtc } from '../../../shared/local-date';
 import { WorklogCorrectionDTO, WorklogSyncState } from '../../../shared/worklog-correction';
 import { hasTaskPage } from '../../../shared/task-page';
+import { pausesAfterCorrection, readPauses, storePauses, workTimeSeconds } from '../../../shared/worked-time';
 import { isAdHocTaskId } from '../id-generator';
 import { UNDO_WINDOW_MS } from '../../sync/sync-constants';
 
@@ -26,7 +27,11 @@ export interface WorklogRecord {
   adHoc?: true;
   /** Its task is an interruption not yet named or assigned (migration 13). Read-only; filled on reads. */
   unsorted?: true;
-  /** The key of the earlier entry holding this one back (`held-overlap`). Read-only; filled on reads. */
+  /** The pauses inside it, which its length leaves out (migration 21). */
+  pauses?: PauseIntervalDTO[];
+  /** The sessions its own ran beside (migration 21). Read-only; filled on reads. */
+  alongside?: string[];
+  /** The key of the entry holding this one back (`held-overlap`). Read-only; filled on reads. */
   overlapsTaskKey?: string;
   /** Time that started as an interruption, placed on this task (Today's ⚡). Read-only; filled on reads. */
   fromInterruption?: true;
@@ -47,16 +52,30 @@ export interface WorklogRecord {
 const START_MS = (alias: string) =>
   `CAST(ROUND((julianday(${alias}.started_at_utc) - 2440587.5) * 86400000) AS INTEGER)`;
 
+/** The user ran the sessions of worklogs `a` and `b` at the same time, on purpose (migration 21). */
+const RAN_ALONGSIDE = (a: string, b: string) =>
+  `EXISTS (SELECT 1 FROM session_links l WHERE l.session_id = ${a}.session_id AND l.other_id = ${b}.session_id)`;
+
 /**
- * The earlier worklog that `w` overlaps, by the rule of `shared/overlap.ts`:
- * it starts first (the lower id on a tie), ends after `w` begins, and is not
- * a piece of the same session. Used as `EXISTS (...)` and to name it.
+ * The worklog that holds `w` back, by the rule of `shared/overlap.ts`: it is
+ * not a piece of the same session, both were worked at the same time, and
+ * they are not two tasks run alongside each other. It starts first (the lower
+ * id on a tie) -- or, run alongside `w` and on its task, it was sent already.
+ * Used as `EXISTS (...)` and to name it.
  */
-const OVERLAPPING_EARLIER = (w: string) => `
+const HOLDING = (w: string) => `
   SELECT o.id FROM worklogs o
    WHERE o.id <> ${w}.id AND o.session_id <> ${w}.session_id
-     AND (${START_MS('o')} < ${START_MS(w)} OR (${START_MS('o')} = ${START_MS(w)} AND o.id < ${w}.id))
-     AND ${START_MS('o')} + o.duration_seconds * 1000 > ${START_MS(w)}`;
+     AND ${START_MS('o')} + o.duration_seconds * 1000 > ${START_MS(w)}
+     AND ${START_MS(w)} + ${w}.duration_seconds * 1000 > ${START_MS('o')}
+     AND (o.task_id = ${w}.task_id OR NOT ${RAN_ALONGSIDE(w, 'o')})
+     AND ((o.pauses IS NULL AND ${w}.pauses IS NULL)
+       OR share_work(o.started_at_utc, o.duration_seconds, o.pauses, ${w}.started_at_utc, ${w}.duration_seconds, ${w}.pauses))
+     AND (${START_MS('o')} < ${START_MS(w)} OR (${START_MS('o')} = ${START_MS(w)} AND o.id < ${w}.id)
+       OR (${RAN_ALONGSIDE(w, 'o')} AND (
+            SELECT sent.status FROM worklog_sync_queue sent
+             WHERE sent.worklog_id = o.id AND sent.operation = 'CREATE' AND sent.task_id = o.task_id
+             ORDER BY sent.rowid DESC LIMIT 1) IN ('SYNCING', 'SYNCED')))`;
 
 /** A worklog row joined to its task. */
 interface WorklogRow {
@@ -79,6 +98,8 @@ interface WorklogRow {
   create_error: string | null;
   correction_status: SyncQueueStatus | null;
   overlaps_task_key: string | null;
+  pauses: string | null;
+  alongside: string | null;
   from_interruption: number | null;
 }
 
@@ -109,7 +130,8 @@ const SELECT_WORKLOGS = `
            WHERE q.worklog_id = w.id AND q.operation <> 'CREATE' AND q.status <> 'SYNCED'
            ORDER BY q.rowid DESC LIMIT 1) AS correction_status,
          (SELECT ot.key FROM worklogs ow JOIN tasks ot ON ot.id = ow.task_id
-           WHERE ow.id = (${OVERLAPPING_EARLIER('w')} ORDER BY o.started_at_utc LIMIT 1)) AS overlaps_task_key,
+           WHERE ow.id = (${HOLDING('w')} ORDER BY o.started_at_utc LIMIT 1)) AS overlaps_task_key,
+         (SELECT json_group_array(l.other_id) FROM session_links l WHERE l.session_id = w.session_id) AS alongside,
          EXISTS (SELECT 1 FROM interruptions i
            WHERE i.placed_worklog_id = w.id OR i.legacy_worklog_id = w.id) AS from_interruption
   FROM worklogs w
@@ -150,6 +172,8 @@ function toRecord(r: WorklogRow): WorklogRecord {
     comment: r.comment,
     createdAtUtc: r.created_at_utc
   };
+  if (r.pauses) record.pauses = readPauses(r.pauses);
+  if (r.alongside && r.alongside !== '[]') record.alongside = JSON.parse(r.alongside) as string[];
   if (r.task_key !== null) record.taskKey = r.task_key;
   if (r.task_title !== null) record.taskTitle = r.task_title;
   record.syncState = syncStateOf(r.create_status ?? null, r.correction_status ?? null, r.overlaps_task_key != null, r.create_refused === 1);
@@ -298,8 +322,8 @@ export class WorklogRepository {
     }
 
     const stmt = this.dbConn.getDb().prepare(`
-      INSERT INTO worklogs (id, session_id, task_id, duration_seconds, started_at_utc, comment, created_at_utc)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO worklogs (id, session_id, task_id, duration_seconds, started_at_utc, comment, created_at_utc, pauses)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     stmt.run(
@@ -309,7 +333,8 @@ export class WorklogRepository {
       record.durationSeconds,
       record.startedAtUtc,
       record.comment,
-      record.createdAtUtc
+      record.createdAtUtc,
+      storePauses(record.pauses)
     );
   }
 
@@ -374,7 +399,7 @@ export class WorklogRepository {
           -- (shared/overlap.ts). Only a first send: an entry already at the
           -- provider stays there, and its corrections go.
           AND NOT (q.operation = 'CREATE' AND q.worklog_id IS NOT NULL AND EXISTS (
-            SELECT 1 FROM worklogs w WHERE w.id = q.worklog_id AND EXISTS (${OVERLAPPING_EARLIER('w')})))
+            SELECT 1 FROM worklogs w WHERE w.id = q.worklog_id AND EXISTS (${HOLDING('w')})))
           -- A split's second piece waits for the first's shortening
           -- (enqueueSyncItem's waitsFor). A row dropped since releases it.
           AND NOT (q.operation = 'CREATE' AND q.origin_sync_id IS NOT NULL AND EXISTS (
@@ -487,13 +512,21 @@ export class WorklogRepository {
     return row ? toRecord(row) : null;
   }
 
-  /** Rewrites a worklog's duration, start and comment. True when there was one to rewrite. */
+  /**
+   * Rewrites a worklog's duration, start and comment, and keeps the pauses
+   * the correction left inside it. True when there was one to rewrite.
+   */
   public rewriteWorklog(id: string, correction: WorklogCorrectionDTO): boolean {
+    const before = this.getWorklogById(id);
+    if (!before) return false;
     return (
       this.dbConn
         .getDb()
-        .prepare('UPDATE worklogs SET duration_seconds = ?, started_at_utc = ?, comment = ? WHERE id = ?')
-        .run(correction.durationSeconds, correction.startedAtUtc, correction.comment, id).changes === 1
+        .prepare('UPDATE worklogs SET duration_seconds = ?, started_at_utc = ?, comment = ?, pauses = ? WHERE id = ?')
+        .run(
+          correction.durationSeconds, correction.startedAtUtc, correction.comment,
+          storePauses(pausesAfterCorrection(before, correction)), id
+        ).changes === 1
     );
   }
 
@@ -1009,11 +1042,9 @@ export class WorklogRepository {
     }>;
   } {
     const logs = this.getWorklogsByDate(dateString);
-    let totalSeconds = 0;
     const taskMap = new Map<string, { taskId: string; key: string; title: string; durationSeconds: number; comment: string; unsorted?: true }>();
 
     for (const log of logs) {
-      totalSeconds += log.durationSeconds;
       const existing = taskMap.get(log.taskId);
       if (existing) {
         existing.durationSeconds += log.durationSeconds;
@@ -1040,7 +1071,7 @@ export class WorklogRepository {
     const items = Array.from(taskMap.values());
     return {
       date: dateString,
-      totalSeconds,
+      totalSeconds: workTimeSeconds(logs),
       tasksCount: items.length,
       items
     };

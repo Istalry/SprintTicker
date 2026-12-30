@@ -42,6 +42,10 @@ interface LunchResume {
    * from it.
    */
   breakEndedAtUtc?: string;
+  /** The other tasks that ran beside this one: they come back with it. */
+  also?: LunchResume[];
+  /** The main task was another one, paused: it stays the main one when these come back. */
+  besideMain?: boolean;
 }
 
 function isLunchResume(value: unknown): value is LunchResume {
@@ -76,9 +80,16 @@ function isLegacyStandupResume(value: unknown): value is LunchResume & { standup
   return isLunchResume(value) && typeof (value as { standupSessionId?: unknown }).standupSessionId === 'string';
 }
 
-/** The task part of a set-aside entry. */
+/** Every task an entry brings back, its own first. */
+function tasksOf(entry: LunchResume): LunchResume[] {
+  return [entry, ...(Array.isArray(entry.also) ? entry.also.filter(isLunchResume) : [])];
+}
+
+/** The task part of a set-aside entry, with the tasks that come back beside it. */
 function taskOf(entry: SetAside): LunchResume {
   return {
+    ...(entry.also ? { also: entry.also } : {}),
+    ...(entry.besideMain ? { besideMain: true } : {}),
     taskId: entry.taskId,
     isAdHoc: entry.isAdHoc,
     customTitle: entry.customTitle,
@@ -127,8 +138,8 @@ export class ContextScheduleService {
   public static readonly LUNCH_SKIPPED_KEY = 'lunch_skipped_date';
   /**
    * The task the stand-up or an interruption switched away from, to bring
-   * back when the session that replaced it ends. One entry: one session is
-   * open at a time, and an interruption of either keeps the first task.
+   * back when the session that replaced it ends. One entry, whose `also`
+   * are the tasks that ran beside it.
    */
   public static readonly SET_ASIDE_KEY = 'set_aside';
   /** Where the stand-up kept it before the entry was shared; read once, at start. */
@@ -159,8 +170,8 @@ export class ContextScheduleService {
   private _resumePrompt: ResumeQuestion | null = null;
   /** The session a task set aside waits on to end; null otherwise. */
   private _setAsideFor: string | null = null;
-  /** The session the engine last told us about, to tell a start from a tick. */
-  private _lastSeen: { sessionId: string; tracking: boolean } | null = null;
+  /** The open sessions the engine last told us about, and which were timing: to tell a start from a tick. */
+  private _lastSeen: ReadonlyMap<string, boolean> = new Map();
   private _timer?: NodeJS.Timeout;
   private readonly _unsubscribeEngine: () => void;
   private readonly _unsubscribeInterruptions: () => void;
@@ -198,6 +209,7 @@ export class ContextScheduleService {
     this._calendar = calendar ?? new WorkingCalendar(settingsRepo);
 
     this.adoptStoredSetAside();
+    this.leaveLostBreakPaused();
     // A session already running when the service starts was not started now.
     this.noteSeen(engine.getCurrentSession());
     this._unsubscribeEngine = engine.subscribe(session => this.onSessionChanged(session));
@@ -447,6 +459,8 @@ export class ContextScheduleService {
       // Daily Standup rather than timing work on someone else's task.
       const options = joinedAt ? { startedAt: joinedAt } : {};
       const onTask = standupTask && this._engine.isTaskListed(standupTask.taskId) ? standupTask : null;
+      // Every task running makes way for it, not the main one alone.
+      if (this.openSessions().length > 1) Object.assign(options, { replacesRunning: true });
       this.switchSettingAside('standup', () => onTask
         ? this._engine.startTask(onTask.taskId, false, undefined, undefined, undefined, options)
         : this._engine.startNamedAdHocTask(DAILY_STANDUP_TITLE, options));
@@ -491,7 +505,8 @@ export class ContextScheduleService {
    */
   private onInterruptionEnded(ended: InterruptionEnded): void {
     if (ended.how !== 'stop' && ended.how !== 'discard') return;
-    if (!ended.held || ended.fragment.interruptedWasPaused || this._endingForLunch) return;
+    const pausedBefore = ended.fragment.interruptedWasPaused && ended.held?.sessionId === ended.fragment.interruptedSessionId;
+    if (!ended.held || pausedBefore || this._endingForLunch) return;
     if (this._resumePrompt) return;
     const held = ended.held;
     const unlisted = !held.isAdHoc && !this._engine.isTaskListed(held.taskId);
@@ -508,8 +523,9 @@ export class ContextScheduleService {
   }
 
   /**
-   * Starts the session `start` makes and sets aside the one it replaces,
-   * to come back when the new one ends.
+   * Starts the session `start` makes and sets aside the ones it replaces,
+   * to come back when the new one ends: every task that was running, or that
+   * an interruption held. One the user had paused stays paused.
    *
    * A session that is itself a set-aside's replacement -- an interruption,
    * the stand-up -- passes on the task it was waiting to bring back: the
@@ -520,10 +536,13 @@ export class ContextScheduleService {
   private switchSettingAside(after: SetAsideReason, start: () => ActiveSessionDTO): ActiveSessionDTO {
     const before = this._engine.getCurrentSession();
     const waiting = this.setAsideWaitingOn(before);
+    const ran = this.runningBeside(before);
     this._setAsideFor = null;
     const next = start();
     const setsAside = before !== null && (before.status === 'TRACKING' || (after === 'interruption' && before.status === 'PAUSED'));
-    const task = waiting ?? (setsAside ? ContextScheduleService.resumeOf(before) : null);
+    const task = waiting ?? (ran
+      ? ContextScheduleService.resumeOfAll(ran.filter(session => session.taskId !== next.taskId), before)
+      : setsAside ? ContextScheduleService.resumeOf(before) : null);
     if (!task) {
       this.forgetSetAside();
       return next;
@@ -534,11 +553,34 @@ export class ContextScheduleService {
     return next;
   }
 
+  /** The tasks running now, the main one first, when several are open; null with one, which the caller knows. */
+  private runningBeside(current: ActiveSessionDTO | null): ActiveSessionDTO[] | null {
+    const open = this.openSessions();
+    if (open.length <= 1) return null;
+    return current?.interruption ? this._engine.getHeldSessions('interruption') : open.filter(session => session.status === 'TRACKING');
+  }
+
+  /** Every open session, the main one first. A test double of the engine may know only the current one. */
+  private openSessions(): ActiveSessionDTO[] {
+    if (typeof this._engine.getOpenSessions === 'function') return this._engine.getOpenSessions();
+    const current = this._engine.getCurrentSession();
+    return current && !current.interruption ? [current] : [];
+  }
+
   /** The task set aside for `session` to end, when it is the session waited on. */
   private setAsideWaitingOn(session: ActiveSessionDTO | null): LunchResume | null {
     if (!session || session.sessionId !== this._setAsideFor) return null;
     const stored = this._settingsRepo.getSetting<unknown>(ContextScheduleService.SET_ASIDE_KEY, null);
     return isSetAside(stored) ? taskOf(stored) : null;
+  }
+
+  /** Several sessions as one entry that starts them again together; null without any. */
+  private static resumeOfAll(sessions: readonly ActiveSessionDTO[], main: ActiveSessionDTO | null): LunchResume | null {
+    const [first, ...others] = sessions.map(session => ContextScheduleService.resumeOf(session));
+    if (!first) return null;
+    if (others.length > 0) first.also = others;
+    if (main && !main.interruption && main.status === 'PAUSED') first.besideMain = true;
+    return first;
   }
 
   /** A session as the entry that starts it again. */
@@ -554,7 +596,8 @@ export class ContextScheduleService {
   }
 
   /**
-   * Ends the day's session for the wrap-up, and every restart waiting on it.
+   * Ends the day's sessions for the wrap-up, paused ones too, and every
+   * restart waiting on them.
    *
    * The restarts are dropped first: the stop's listeners are what restart a
    * task, and the day's end is not the stand-up's. The wrap-up used to stop
@@ -575,7 +618,8 @@ export class ContextScheduleService {
         this._endingForLunch = false;
       }
     }
-    if (this._engine.getCurrentSession()) this._engine.stopSession(WORKLOG_COMMENTS.WRAP_UP);
+    if (this.openSessions().length > 1) this._engine.stopEverySession(WORKLOG_COMMENTS.WRAP_UP);
+    else if (this._engine.getCurrentSession()) this._engine.stopSession(WORKLOG_COMMENTS.WRAP_UP);
   }
 
   /**
@@ -698,13 +742,13 @@ export class ContextScheduleService {
   /// </summary>
   public enterLunchMode(): void {
     this.closeCeremony('LUNCH');
-    const running = this._engine.getCurrentSession();
+    const running = this.interruptionRunning() ? null : this.openSessions().find(session => session.status === 'TRACKING');
     this.pauseForBreak('lunch');
 
     this._priorityEngine.setUserMode('LUNCH');
     this._renderer.setContextMode('LUNCH');
     // Said with a toast only while the window is hidden; Today has its card.
-    if (running?.status === 'TRACKING' && !running.interruption) {
+    if (running) {
       const settings = this.schedule();
       const end = settings.lunchEndTime || settings.lunchEnd || '13:30';
       this._outlet?.announce({
@@ -715,45 +759,53 @@ export class ContextScheduleService {
   }
 
   /**
-   * Pauses the running session for Lunch (redesign P8b, D1) and keeps it,
-   * to ask "Back at your desk?" after; the mode is the caller's. Away
+   * Pauses every running session for Lunch (redesign P8b, D1) and keeps the
+   * first, the main one when it ran, to ask "Back at your desk?" after; the mode is the caller's. Away
    * pauses nothing since 2026-11-17; `pausedFor: 'away'` is an entry an
    * earlier version stored. A pause is excluded from the session, and one of
    * `splitPauseMinutes` or more splits the worklog at the stop, so the
    * provider still gets the morning and the afternoon as two entries --
    * sent at the task's stop rather than at 12:30.
    *
-   * An interruption ends at lunch, and the task it held -- running before
-   * it -- takes Lunch's pause from now, so the answer resumes it.
+   * An interruption ends at lunch, and the tasks it held -- running before
+   * it -- take Lunch's pause from now, so the answer resumes them.
    * Nothing running, or a session paused already, leaves the stored entry
    * alone.
    */
   private pauseForBreak(reason: 'lunch'): void {
     let session = this._engine.getCurrentSession();
     if (session?.interruption) {
-      const wasRunning = !session.interruption.interruptedWasPaused;
+      const held = this._engine.getHeldSessions('interruption');
       this._endingForLunch = true;
       try {
         this._engine.stopInterruption();
       } finally {
         this._endingForLunch = false;
       }
-      session = this._engine.getCurrentSession();
-      if (session && wasRunning && session.status === 'PAUSED') {
-        this._engine.relabelPause('lunch');
-        this.keepHeld(session, 'lunch');
-      }
+      for (const task of held) this._engine.relabelPause('lunch', task.sessionId);
+      if (held.length > 0) this.keepHeld(held[0], 'lunch');
       return;
     }
-    if (session && isStandupSession(session, this.getStandupTask())) {
-      // The meeting is over at lunch: stopped and logged, and the task it set
-      // aside becomes lunch's restart (`resumeAfterSetAside`).
+    const standupTask = this.getStandupTask();
+    if (session && isStandupSession(session, standupTask)) {
+      // The meeting is over at lunch: stopped and logged, and the tasks it
+      // set aside become lunch's restart (`resumeAfterSetAside`).
       this._engine.stopSession(WORKLOG_COMMENTS.LUNCH, false);
-      return;
+      session = this._engine.getCurrentSession();
+      if (!session) return;
+    } else {
+      const standup = this.openSessions().find(open => open.status === 'TRACKING' && isStandupSession(open, standupTask));
+      if (standup) this._engine.stopSession(WORKLOG_COMMENTS.LUNCH, false, { sessionId: standup.sessionId });
     }
-    if (session && session.status === 'TRACKING') {
-      this._engine.pauseSession(reason);
-      this.keepHeld(session, reason);
+    const running = this.openSessions().filter(open => open.status === 'TRACKING');
+    if (running.length > 0) {
+      // What an earlier break still holds is not this one's to bring back.
+      if (this.openSessions().length > 1) this._engine.releaseHolds();
+      for (const task of running) {
+        if (task.sessionId === session?.sessionId) this._engine.pauseSession(reason);
+        else this._engine.pauseSession(reason, task.sessionId);
+      }
+      this.keepHeld(running[0], reason);
       return;
     }
     // Away's pause, stored by an earlier version, running into lunch is
@@ -803,26 +855,33 @@ export class ContextScheduleService {
     const data = this._resumePrompt;
     if (!data) return false;
     this.closeResumePrompt(() => {
-      if (!resume) return;
+      if (!resume) {
+        // Not now: every task the break held stays paused, until resumed itself.
+        if (data.heldSessionId) this._engine.releaseHolds();
+        return;
+      }
       if (data.heldSessionId) {
-        const open = this._engine.getCurrentSession();
-        if (open?.sessionId !== data.heldSessionId || open.status !== 'PAUSED' || open.interruption) return;
+        const open = this.openSessions().find(session => session.sessionId === data.heldSessionId);
+        if (!open || open.status !== 'PAUSED' || this.interruptionRunning()) return;
+        // One answer for every task the break held.
+        const held = this._engine.getCurrentSession()?.sessionId === open.sessionId
+          ? {} : { sessionId: open.sessionId, withHeld: true };
         if (data.after === 'interruption') {
           // Held, not stopped: Back resumes it, the gap counted as work if asked.
           this._engine.backFromInterruption(addGapMinutes);
         } else if (workedThrough) {
           // "I worked through it": the break's pause is taken back whole.
-          this._engine.withdrawPause();
+          this._engine.withdrawPause(held);
         } else {
           // From the break's end, not the answer: the minutes the question
           // waited are work (the user's choice, 2026-11-17).
-          this._engine.resumeSession(data.breakEndedAtUtc);
+          this._engine.resumeSession(data.breakEndedAtUtc, held);
         }
+        // Those a stand-up ended by lunch had set aside.
+        this.startTogether(tasksOf(data).slice(1), true);
         return;
       }
-      if (!this._engine.getCurrentSession()) {
-        this._engine.startTask(data.taskId, data.isAdHoc, data.customTitle, data.projectId, data.taskKey);
-      }
+      if (!this.interruptionRunning()) this.startTogether(tasksOf(data));
     });
     return true;
   }
@@ -926,7 +985,8 @@ export class ContextScheduleService {
 
   /**
    * After Lunch or Away: asks "Back at your desk?" about the session the
-   * break paused -- once, and only while that session is still open and
+   * break paused -- one question, whose answer is for every task it paused
+   * -- once, and only while that session is still open and
    * paused; the user resuming it, stopping it or starting another answered
    * already. An entry from another day is dropped: a session paused by Away
    * overnight stays paused, and ends at the evening's lock.
@@ -942,11 +1002,12 @@ export class ContextScheduleService {
     if (stored === null) return;
     if (!isLunchResume(stored) || stored.dateKey !== localDateKey(new Date())) {
       this.forgetLunchResume();
+      this.leaveLostBreakPaused();
       return;
     }
     if (stored.heldSessionId) {
-      const open = this._engine.getCurrentSession();
-      if (open?.sessionId !== stored.heldSessionId || open.status !== 'PAUSED' || open.interruption) {
+      const open = this.stillHeld(stored.heldSessionId, 'lunch');
+      if (!open) {
         this.forgetLunchResume();
         return;
       }
@@ -959,50 +1020,106 @@ export class ContextScheduleService {
       if (!stored.breakEndedAtUtc) {
         this._settingsRepo.setSetting(ContextScheduleService.LUNCH_RESUME_KEY, { ...stored, breakEndedAtUtc });
       }
-      this._resumePrompt = { ...stored, breakEndedAtUtc, after: stored.pausedFor ?? 'lunch', unlisted, heldSessionId: stored.heldSessionId };
+      this._resumePrompt = {
+        ...stored,
+        ...(open.sessionId === stored.heldSessionId ? {} : ContextScheduleService.resumeOf(open)),
+        breakEndedAtUtc,
+        after: stored.pausedFor ?? 'lunch',
+        unlisted,
+        heldSessionId: open.sessionId
+      };
       const prompt = ContextScheduleService.toPromptDto(this._resumePrompt);
       this._renderer.renderResumePrompt(prompt.after, prompt.taskKey, true);
       this.sendResumePrompt(prompt);
       return;
     }
-    if (this._engine.getCurrentSession()) {
-      this.forgetLunchResume();
-      return;
-    }
-    if (!stored.isAdHoc && !this._engine.isTaskListed(stored.taskId)) {
-      // Kept until answered, so a restart asks again rather than forgetting.
-      this.askBeforeResuming(stored, 'lunch', true);
-      return;
-    }
     this.forgetLunchResume();
-    this._engine.startTask(stored.taskId, stored.isAdHoc, stored.customTitle, stored.projectId, stored.taskKey);
+    if (this.interruptionRunning() || this.openSessions().some(session => session.status === 'TRACKING')) return;
+    const unlisted = this.bringBack(stored);
+    if (!unlisted) return;
+    // Kept until answered, so a restart asks again rather than forgetting.
+    this._settingsRepo.setSetting(ContextScheduleService.LUNCH_RESUME_KEY, unlisted);
+    this.askBeforeResuming(unlisted, 'lunch', true);
+  }
+
+  /** The session a break's question is about: the one named, or another the same break still holds. */
+  private stillHeld(sessionId: string, reason: 'lunch' | 'interruption'): ActiveSessionDTO | null {
+    if (this.interruptionRunning()) return null;
+    const open = this.openSessions();
+    const named = open.find(session => session.sessionId === sessionId);
+    if (named?.status === 'PAUSED') return named;
+    return open.length > (named ? 1 : 0) ? this._engine.getHeldSessions(reason)[0] ?? null : null;
   }
 
   /**
-   * Brings back the task the stand-up or an interruption set aside, by the
-   * lunch rules: once, the same day, never over a session open now. The
+   * Starts an entry's tasks again, side by side, but those that left the
+   * user's lists: returned as one entry, to ask about before restarting.
+   */
+  private bringBack(entry: LunchResume): LunchResume | null {
+    const open = new Set(this.openSessions().map(session => session.taskId));
+    const tasks = tasksOf(entry).filter(task => !open.has(task.taskId));
+    const left = tasks.filter(task => !task.isAdHoc && !this._engine.isTaskListed(task.taskId));
+    this.startTogether(tasks.filter(task => !left.includes(task)), entry.besideMain === true);
+    if (left.length === 0) return null;
+    return { ...left[0], also: left.length > 1 ? left.slice(1) : undefined };
+  }
+
+  /** Starts tasks side by side, the first as the main one unless `keepMain`. One already open is left as it is. */
+  private startTogether(tasks: readonly LunchResume[], keepMain = false): void {
+    tasks.forEach((task, index) => {
+      const open = this.openSessions();
+      if (open.some(session => session.taskId === task.taskId)) return;
+      if (open.length === 0) {
+        this._engine.startTask(task.taskId, task.isAdHoc, task.customTitle, task.projectId, task.taskKey);
+        return;
+      }
+      this._engine.startTask(task.taskId, task.isAdHoc, task.customTitle, task.projectId, task.taskKey, {
+        alongside: true,
+        keepMain: keepMain || index > 0
+      });
+    });
+  }
+
+  /**
+   * Tasks a break held with no question left to ask -- an entry from another
+   * day, or the app closed before the answer -- stay paused like any other:
+   * starting something later does not bring them back.
+   */
+  private leaveLostBreakPaused(): void {
+    if (typeof this._engine.releaseHolds !== 'function' || this.interruptionRunning()) return;
+    if (this._settingsRepo.getSetting<unknown>(ContextScheduleService.LUNCH_RESUME_KEY, null) !== null) return;
+    this._engine.releaseHolds();
+  }
+
+  /**
+   * Brings back the tasks the stand-up or an interruption set aside, by the
+   * lunch rules: once, the same day, never over a session started since --
+   * `known` are those open when the stand-up ended. The
    * stand-up restarts it, asking first only about a task that has left the
    * user's lists; an interruption always asks -- "back to SCRUM-12?" --
    * because the user may be done for now. During lunch it becomes lunch's
    * restart instead: lunch stopped the meeting or the interruption and kept
    * *that* to restart, which is not the work.
    */
-  private resumeAfterSetAside(): void {
+  private resumeAfterSetAside(known: ReadonlySet<string>): void {
     const stored = this._settingsRepo.getSetting<unknown>(ContextScheduleService.SET_ASIDE_KEY, null);
     this.forgetSetAside();
     if (!isSetAside(stored) || stored.dateKey !== localDateKey(new Date())) return;
     const task = taskOf(stored);
     if (this.isDuringLunch()) {
-      this._settingsRepo.setSetting(ContextScheduleService.LUNCH_RESUME_KEY, task);
+      // Beside the tasks lunch paused, when some ran during the stand-up.
+      const lunch = this._settingsRepo.getSetting<unknown>(ContextScheduleService.LUNCH_RESUME_KEY, null);
+      const entry = isLunchResume(lunch) && lunch.heldSessionId ? { ...lunch, also: [...tasksOf(lunch).slice(1), ...tasksOf(task)] } : task;
+      this._settingsRepo.setSetting(ContextScheduleService.LUNCH_RESUME_KEY, entry);
       return;
     }
-    if (this._engine.getCurrentSession() || this._resumePrompt) return;
-    const unlisted = !task.isAdHoc && !this._engine.isTaskListed(task.taskId);
-    if (stored.after === 'interruption' || unlisted) {
-      this.askBeforeResuming(task, stored.after, unlisted);
+    if ([...this.seenNow().keys()].some(id => !known.has(id)) || this._resumePrompt) return;
+    if (stored.after === 'interruption') {
+      this.askBeforeResuming(task, stored.after, !task.isAdHoc && !this._engine.isTaskListed(task.taskId));
       return;
     }
-    this._engine.startTask(task.taskId, task.isAdHoc, task.customTitle, task.projectId, task.taskKey);
+    const unlisted = this.bringBack(task);
+    if (unlisted) this.askBeforeResuming(unlisted, stored.after, true);
   }
 
   private askBeforeResuming(stored: LunchResume, after: ResumePromptDTO['after'], unlisted: boolean): void {
@@ -1038,8 +1155,8 @@ export class ContextScheduleService {
     }
     const stored = this._settingsRepo.getSetting<unknown>(ContextScheduleService.SET_ASIDE_KEY, null);
     if (stored === null) return;
-    const open = this._engine.getCurrentSession();
-    if (isSetAside(stored) && stored.dateKey === localDateKey(new Date()) && open?.sessionId === stored.endsWith) {
+    const waitsOn = (id: string): boolean => !this.interruptionRunning() && this.openSessions().some(open => open.sessionId === id);
+    if (isSetAside(stored) && stored.dateKey === localDateKey(new Date()) && waitsOn(stored.endsWith)) {
       this._setAsideFor = stored.endsWith;
       return;
     }
@@ -1051,10 +1168,19 @@ export class ContextScheduleService {
    * back on it, and asking "back to SCRUM-12?" when it ends would restart the
    * task just logged.
    */
-  private dropSetAsideWhenAssignedToIt(session: ActiveSessionDTO | null): void {
-    if (!session || session.sessionId !== this._setAsideFor) return;
+  private dropSetAsideWhenAssignedToIt(): void {
+    if (!this._setAsideFor) return;
+    const session = this.openSessions().find(open => open.sessionId === this._setAsideFor);
+    if (!session) return;
     const stored = this._settingsRepo.getSetting<unknown>(ContextScheduleService.SET_ASIDE_KEY, null);
-    if (!isSetAside(stored) || stored.taskId !== session.taskId) return;
+    if (!isSetAside(stored)) return;
+    const tasks = tasksOf(stored);
+    const [first, ...others] = tasks.filter(task => task.taskId !== session.taskId);
+    if (first && others.length + 1 === tasks.length) return;
+    if (first) {
+      this._settingsRepo.setSetting(ContextScheduleService.SET_ASIDE_KEY, { ...stored, ...first, also: others });
+      return;
+    }
     this._setAsideFor = null;
     this.forgetSetAside();
   }
@@ -1064,17 +1190,37 @@ export class ContextScheduleService {
    * -- DONE, STOP, DISCARD -- brings the task back, after the listeners have
    * all heard of the end: started from inside this one, every listener after
    * it would still be handed the ended session, and the renderer would draw
-   * the idle clock over the restarted task. Any other session is the user's
-   * choice, and nothing comes back.
+   * the idle clock over the restarted task. Another session started is the
+   * user's choice, and nothing comes back; one already open beside it is not.
    */
   private followSetAside(session: ActiveSessionDTO | null): void {
     if (!this._setAsideFor || session?.sessionId === this._setAsideFor) return;
+    const open = this.openSessions();
+    if (!session?.interruption && open.some(other => other.sessionId === this._setAsideFor)) return;
     this._setAsideFor = null;
-    if (session) {
+    if (session && (session.interruption || open.some(other => !this._lastSeen.has(other.sessionId)))) {
       this.forgetSetAside();
       return;
     }
-    queueMicrotask(() => this.resumeAfterSetAside());
+    const known = new Set(open.map(other => other.sessionId));
+    queueMicrotask(() => this.resumeAfterSetAside(known));
+  }
+
+  /** The question names a task the break held, stopped since: it is about another the break still holds. */
+  private renameHeldQuestion(): void {
+    const data = this._resumePrompt;
+    if (!data?.heldSessionId || this.openSessions().length === 0) return;
+    const open = this.stillHeld(data.heldSessionId, data.after === 'interruption' ? 'interruption' : 'lunch');
+    if (!open || open.sessionId === data.heldSessionId) return;
+    this._resumePrompt = {
+      ...data,
+      ...ContextScheduleService.resumeOf(open),
+      heldSessionId: open.sessionId,
+      unlisted: open.taskUnlisted === true
+    };
+    const prompt = ContextScheduleService.toPromptDto(this._resumePrompt);
+    this._renderer.renderResumePrompt(prompt.after, prompt.taskKey, true);
+    this.sendResumePrompt(prompt);
   }
 
   /**
@@ -1092,11 +1238,14 @@ export class ContextScheduleService {
    */
   private onSessionChanged(session: ActiveSessionDTO | null): void {
     this.followSetAside(session);
-    this.dropSetAsideWhenAssignedToIt(session);
+    this.dropSetAsideWhenAssignedToIt();
     const before = this._lastSeen;
     this.noteSeen(session);
-    if (session?.status !== 'TRACKING') return;
-    if (before?.sessionId === session.sessionId && before.tracking) return;
+    // Any of them: one started or resumed beside the main one counts too.
+    if (![...this._lastSeen].some(([id, tracking]) => tracking && !before.get(id))) {
+      this.renameHeldQuestion();
+      return;
+    }
     // Resumed, or another started: the break's question is answered.
     this.forgetHeldBreak();
     if (this._resumePrompt) {
@@ -1114,7 +1263,13 @@ export class ContextScheduleService {
   }
 
   private noteSeen(session: ActiveSessionDTO | null): void {
-    this._lastSeen = session ? { sessionId: session.sessionId, tracking: session.status === 'TRACKING' } : null;
+    this._lastSeen = this.seenNow(session);
+  }
+
+  /** Every session open now, the interruption's view included, and whether it is timing. */
+  private seenNow(current: ActiveSessionDTO | null = this._engine.getCurrentSession()): Map<string, boolean> {
+    const sessions = current ? [...this.openSessions(), current] : [];
+    return new Map(sessions.map(session => [session.sessionId, session.status === 'TRACKING']));
   }
 
   /**

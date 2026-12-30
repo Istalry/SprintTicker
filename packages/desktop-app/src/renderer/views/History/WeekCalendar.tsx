@@ -14,6 +14,7 @@ import {
 } from '../../../shared/calendar';
 import { dayGaps, Span, spanOf, workingWindow } from '../../../shared/day-gaps';
 import { findOverlaps, TimedEntry } from '../../../shared/overlap';
+import { workTimeSeconds } from '../../../shared/worked-time';
 import type { WorklogCorrectionDTO } from '../../../shared/worklog-correction';
 import { EntryAction, useEntryActions } from '../../components/EntryActions';
 import { EntryBlock } from '../../components/EntryBlock';
@@ -198,7 +199,7 @@ export const WeekCalendar: React.FC<{
           <div className="flex border-b border-border-dark text-xs text-text-secondary">
             <div className="w-12 shrink-0" />
             {dayKeys.map(key => {
-              const seconds = entries.filter(e => keyOf(Date.parse(e.startedAtUtc)) === key).reduce((sum, e) => sum + e.durationSeconds, 0);
+              const seconds = workTimeSeconds(entries.filter(e => keyOf(Date.parse(e.startedAtUtc)) === key));
               return (
                 <div key={key} className={`flex-1 px-2 py-2 ${key === today ? 'text-white font-bold' : ''}`}>
                   {formatWeekday(key, 'short')} {dateOf(key).getDate()}

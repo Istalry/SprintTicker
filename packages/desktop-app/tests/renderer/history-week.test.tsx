@@ -19,9 +19,9 @@ const WEEK = [
   entry('1', 'PF-31', 'Pixel Forge', MONDAY, 130),
   entry('2', 'PF-2', 'Pixel Forge', TUESDAY, 40),
   entry('3', 'OPS-4', 'Studio Ops', TUESDAY, 20, { syncState: 'held-overlap', providerSeconds: undefined }),
-  entry('4', 'MG-14', 'Moonlight Garden', MONDAY, 60),
-  entry('5', 'DOC-1', 'Docs', MONDAY, 15),
-  entry('6', 'QA-1', 'Quality', MONDAY, 10)
+  entry('4', 'MG-14', 'Moonlight Garden', MONDAY, 60, { startedAtUtc: on(MONDAY, 13) }),
+  entry('5', 'DOC-1', 'Docs', MONDAY, 15, { startedAtUtc: on(MONDAY, 14) }),
+  entry('6', 'QA-1', 'Quality', MONDAY, 10, { startedAtUtc: on(MONDAY, 15) })
 ];
 
 const weekOpen = async (overrides: Record<string, unknown> = {}) => {
@@ -49,7 +49,8 @@ describe("History's week", () => {
 
     // 2.1: the total and the counts on the left, where it stands on the right.
     const top = within(week).getByRole('heading', { level: 3 });
-    expect(top.textContent).toBe('4h 35m · 6 tasks · 6 entries');
+    // OPS-4's 20m overlap PF-2's 40m: Tuesday counts them once.
+    expect(top.textContent).toBe('4h 15m · 6 tasks · 6 entries');
     expect(top.parentElement!.textContent).toMatch(/All sent, except OPS-4's 20m/);
     const hint = within(week).getByText("Click a day's total, or a task's cell, to open that day.");
     expect(within(week).getByRole('table').compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -87,7 +88,7 @@ describe("History's week", () => {
 
     const day = screen.getByRole('row', { name: 'Day' });
     const provider = screen.getByRole('row', { name: 'In OpenProject' });
-    expect(visibleText(day)).toMatch(/^Day3h 35m1h 00m20m held/);
+    expect(visibleText(day)).toMatch(/^Day3h 35m40m20m held/);
     expect(visibleText(provider)).toMatch(/^In OpenProject · what your manager sees3h 35m40m/);
     expect(screen.getByText(/All sent, except OPS-4's 20m on .*, held by an overlap\./)).toBeTruthy();
   });

@@ -50,7 +50,8 @@ describe('Check my week', () => {
 
     expect(bridge.api.getWorklogsRange).toHaveBeenCalledWith(MONDAY, addLocalDays(MONDAY, 6));
     expect(bridge.api.getWeekChanges).toHaveBeenCalledWith(MONDAY);
-    expect(within(dialog).getByText('3h 45m logged. 2 things to look at.')).toBeTruthy();
+    // 2h with OPS-4's 20m inside them, counted once, and 1h 25m.
+    expect(within(dialog).getByText('3h 25m logged. 2 things to look at.')).toBeTruthy();
     expect(within(dialog).getByText('1 correction not sent')).toBeTruthy();
     expect(within(dialog).getByText(/^MG-14 · .* · \+25m · OpenProject did not answer$/)).toBeTruthy();
     expect(within(dialog).getByText("2 entries overlap · OPS-4's 20m waits")).toBeTruthy();

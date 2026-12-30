@@ -46,6 +46,9 @@ const ACTIONS = new Set(['stop', 'restart', 'discard', 'keep', 'later', 'ask']);
  * STOP, the mini timer, anything, ends it there -- and the window asks when
  * the work actually stopped. Nothing is logged until it is answered, and any
  * other action on the session answers it.
+ *
+ * Several tasks left running are each paused there and each asked about, one
+ * question at a time: an answer is about its own task, and brings the next.
  */
 export class ForgottenSessionService {
   private readonly _engine: TimeTrackingEngine;
@@ -54,6 +57,8 @@ export class ForgottenSessionService {
   private readonly _getWindow?: () => BrowserWindow | null;
   private _outlet: PromptOutlet | null = null;
   private _openDashboard: (() => void) | null = null;
+  /** The session last asked about in the window; undefined before anything was sent. */
+  private _shownId: string | null | undefined;
   private readonly _unsubscribe: () => void;
   private _timer?: NodeJS.Timeout;
 
@@ -70,7 +75,7 @@ export class ForgottenSessionService {
     this._settings = settings;
     this._presence = presence;
     this._getWindow = getWindow;
-    this._unsubscribe = engine.subscribe(session => this.onSessionChanged(session));
+    this._unsubscribe = engine.subscribe(() => this.settle());
   }
 
   /** Samples presence every minute: a machine left on all weekend is caught on Monday's first move. */
@@ -116,15 +121,12 @@ export class ForgottenSessionService {
     }
   }
 
-  /** The question being asked, for a window opened after it was. */
+  /** The question being asked, for a window opened after it was; the next one once it is answered. */
   public getReview(): ForgottenSessionReviewDTO | null {
-    const stored = this.readStored();
-    if (!stored) return null;
-    const session = this._engine.getCurrentSession();
-    if (!ForgottenSessionService.isUnderReview(session, stored)) {
-      this.closeReview();
-      return null;
-    }
+    this.settle();
+    const asked = this.asked();
+    if (!asked) return null;
+    const { stored, session } = asked;
     const lastPresence = new Date(stored.lastPresenceUtc);
     let endOfDayUtc: string | null = null;
     try {
@@ -142,7 +144,7 @@ export class ForgottenSessionService {
       startTimeUtc: session.startTimeUtc,
       lastPresenceUtc: stored.lastPresenceUtc,
       endOfDayUtc,
-      pauses: this._engine.getClosedPauses(),
+      pauses: this._engine.getClosedPauses(session.sessionId),
       taskUnlisted: session.taskUnlisted === true,
       deferred: stored.deferred === true,
       cause: stored.cause ?? 'overnight'
@@ -150,7 +152,8 @@ export class ForgottenSessionService {
   }
 
   /**
-   * Answers the question. False when nothing is being asked any more.
+   * Answers the question. False when nothing is being asked any more, or
+   * when the answer names another task than the one asked about.
    *
    * @throws ArgumentException for an unknown action, or `stop` / `restart`
    * without an end between the session's start and now.
@@ -159,15 +162,18 @@ export class ForgottenSessionService {
     if (!resolution || !ACTIONS.has(resolution.action)) {
       throw new ArgumentException(`Unknown answer: ${String(resolution?.action)}.`, 'action');
     }
-    const review = this.getReview();
-    if (!review) return false;
-    const session = this._engine.getCurrentSession()!;
+    this.settle();
+    const asked = this.asked();
+    if (!asked) return false;
+    const { stored, session } = asked;
+    // The question changed under an answer meant for the previous one.
+    if (resolution.sessionId && resolution.sessionId !== session.sessionId) return false;
 
     // Neither answers: the session stays paused at the last activity, and
     // nothing is logged, until one of the answers below.
     if (resolution.action === 'later' || resolution.action === 'ask') {
-      const stored = this.readStored()!;
-      this._settings.setSetting(FORGOTTEN_REVIEW_KEY, { ...stored, deferred: resolution.action === 'later' });
+      const deferred = resolution.action === 'later';
+      this.write(this.readStored().map(r => (r.sessionId === stored.sessionId ? { ...r, deferred } : r)));
       this.send(this.getReview());
       // Answer, from the mini timer or Today: the user asked for the window.
       if (resolution.action === 'ask') this._openDashboard?.();
@@ -180,35 +186,33 @@ export class ForgottenSessionService {
         if (typeof resolution.endUtc !== 'string') {
           throw new ArgumentException('Logging the session needs the time it ended.', 'endUtc');
         }
-        this._engine.stopSessionAt(resolution.endUtc);
-        if (resolution.action === 'restart') {
-          this._engine.startTask(session.taskId, session.isAdHoc, session.taskTitle, session.projectId, session.taskKey);
-        }
+        this.logAndGoOn(session, resolution.endUtc, resolution.action === 'restart');
         break;
       case 'discard':
-        this._engine.discardSession();
+        this._engine.discardSession(session.sessionId);
         break;
       case 'keep':
-        this._engine.withdrawPause();
+        this._engine.withdrawPause({ sessionId: session.sessionId });
         break;
     }
-    this.closeReview();
+    this.settle();
     return true;
   }
 
-  private detect(previousPresence: number): void {
-    if (this.schedule().askAboutForgottenSessions === false) return;
-    if (this.readStored()) return;
-    const session = this._engine.getCurrentSession();
-    if (!session || session.status !== 'TRACKING') return;
+  /** Logs the session up to `endUtc`, then times its task again from now when asked to. */
+  private logAndGoOn(session: ActiveSessionDTO, endUtc: string, restart: boolean): void {
+    const wasMain = this._engine.getOpenSessions()[0]?.sessionId === session.sessionId;
+    this._engine.stopSessionAt(endUtc, undefined, undefined, session.sessionId);
+    if (!restart) return;
+    // Alongside: the answer is about this task, and replaces no other.
+    this._engine.startTask(session.taskId, session.isAdHoc, session.taskTitle, session.projectId, session.taskKey, {
+      alongside: true,
+      keepMain: !wasMain
+    });
+  }
 
-    // A session started after the user left -- from the bar, say -- was not
-    // running while they were away.
-    const lastActivity = Math.max(previousPresence, Date.parse(session.startTimeUtc));
-    const now = Date.now();
-    if (localDateKey(new Date(lastActivity)) >= localDateKey(new Date(now))) return;
-    if (now - lastActivity < FORGOTTEN_MIN_GAP_MS) return;
-    this.ask(session, lastActivity, 'overnight');
+  private detect(previousPresence: number): void {
+    this.askWhere(previousPresence, 'overnight', (lastDay, today) => lastDay < today);
   }
 
   /**
@@ -217,29 +221,43 @@ export class ForgottenSessionService {
    * of day `detect` asks instead, once someone is there.
    */
   private detectClosed(previousPresence: number): void {
-    if (this.schedule().askAboutForgottenSessions === false) return;
-    if (this.readStored()) return;
-    const session = this._engine.getCurrentSession();
-    if (!session || session.status !== 'TRACKING') return;
-
-    const lastActivity = Math.max(previousPresence, Date.parse(session.startTimeUtc));
-    const now = Date.now();
-    if (localDateKey(new Date(lastActivity)) !== localDateKey(new Date(now))) return;
-    if (now - lastActivity < FORGOTTEN_MIN_GAP_MS) return;
-    this.ask(session, lastActivity, 'closed');
+    this.askWhere(previousPresence, 'closed', (lastDay, today) => lastDay === today);
   }
 
-  /** Pauses the session at the last activity and asks; nothing is logged until it is answered. */
-  private ask(session: ActiveSessionDTO, lastActivity: number, cause: ForgottenCause): void {
+  /** Asks about every running session whose last activity is long enough ago, on a day `matches` accepts. */
+  private askWhere(previousPresence: number, cause: ForgottenCause, matches: (lastDay: string, today: string) => boolean): void {
+    if (this.schedule().askAboutForgottenSessions === false) return;
+    const now = Date.now();
+    const today = localDateKey(new Date(now));
+    const forgotten: Array<{ session: ActiveSessionDTO; lastActivity: number }> = [];
+    for (const session of this.askable()) {
+      if (session.status !== 'TRACKING') continue;
+      // A session started after the user left -- from the bar, say -- was not
+      // running while they were away.
+      const lastActivity = Math.max(previousPresence, Date.parse(session.startTimeUtc));
+      if (!matches(localDateKey(new Date(lastActivity)), today)) continue;
+      if (now - lastActivity < FORGOTTEN_MIN_GAP_MS) continue;
+      forgotten.push({ session, lastActivity });
+    }
+    if (forgotten.length > 0) this.ask(forgotten, cause);
+  }
+
+  /** Pauses each session at its last activity and asks; nothing is logged until each is answered. */
+  private ask(forgotten: ReadonlyArray<{ session: ActiveSessionDTO; lastActivity: number }>, cause: ForgottenCause): void {
+    for (const { session, lastActivity } of forgotten) {
+      const lastPresenceUtc = new Date(lastActivity).toISOString();
+      console.log(
+        `[ForgottenSessionService] ${session.taskKey} was left running (${cause}) since ${lastPresenceUtc}: ` +
+          'paused there, and the user is asked when it ended.'
+      );
+      this._engine.pauseSessionAt(lastPresenceUtc, session.sessionId);
+      this.write([...this.readStored(), { sessionId: session.sessionId, lastPresenceUtc, cause }]);
+    }
+    const [{ session, lastActivity }] = forgotten;
     const lastPresenceUtc = new Date(lastActivity).toISOString();
-    console.log(
-      `[ForgottenSessionService] ${session.taskKey} was left running (${cause}) since ${lastPresenceUtc}: ` +
-        'paused there, and the user is asked when it ended.'
-    );
-    this._engine.pauseSessionAt(lastPresenceUtc);
-    const stored: StoredReview = { sessionId: session.sessionId, lastPresenceUtc, cause };
-    this._settings.setSetting(FORGOTTEN_REVIEW_KEY, stored);
-    this.send(this.getReview());
+    const review = this.getReview();
+    // Several asked at once: pausing the second has already sent the first.
+    if (!review || review.sessionId !== this._shownId) this.send(review);
     // The question waits in the window, which no longer comes forward to ask
     // it (P8c); a toast says so while it is hidden, and opens Today on it.
     this._outlet?.announce({
@@ -249,27 +267,63 @@ export class ForgottenSessionService {
     });
   }
 
-  /** Anything else done to the session answers the question: a stop, a resume, a discard. */
-  private onSessionChanged(session: ActiveSessionDTO | null): void {
+  /**
+   * Drops the questions something else has answered -- a stop, a resume, a
+   * discard -- and shows the next one, or none.
+   */
+  private settle(): void {
     const stored = this.readStored();
-    if (stored && !ForgottenSessionService.isUnderReview(session, stored)) this.closeReview();
+    if (stored.length === 0) return;
+    const paused = new Set(this.askable().filter(s => s.status === 'PAUSED').map(s => s.sessionId));
+    const open = stored.filter(review => paused.has(review.sessionId));
+    const before = this._shownId === undefined ? stored[0].sessionId : this._shownId;
+    if (open.length !== stored.length) this.write(open);
+    const next = this.asked()?.session.sessionId ?? null;
+    if (next === before) return;
+    // Before the send, which reads the review again and would come back here.
+    this._shownId = next;
+    this.send(this.getReview());
   }
 
-  private closeReview(): void {
-    if (this._settings.getSetting<unknown>(FORGOTTEN_REVIEW_KEY, null) === null) return;
-    this._settings.setSetting(FORGOTTEN_REVIEW_KEY, null);
-    this.send(null);
+  /**
+   * The sessions a question can be about: the one every surface shows --
+   * the main one, or the interruption -- and the others open beside it.
+   */
+  private askable(): ActiveSessionDTO[] {
+    const current = this._engine.getCurrentSession();
+    return current ? [current, ...this._engine.getOpenSessions().slice(1)] : [];
   }
 
-  private readStored(): StoredReview | null {
-    const value = this._settings.getSetting<Partial<StoredReview> | null>(FORGOTTEN_REVIEW_KEY, null);
-    if (!value || typeof value.sessionId !== 'string' || typeof value.lastPresenceUtc !== 'string') return null;
-    return {
-      sessionId: value.sessionId,
-      lastPresenceUtc: value.lastPresenceUtc,
-      deferred: value.deferred === true,
-      cause: value.cause === 'closed' ? 'closed' : 'overnight'
-    };
+  /**
+   * The question to show now, with its session: one put away ("Decide
+   * later") comes after those still to be read. During an interruption the
+   * questions about other tasks wait: nothing can be started then.
+   */
+  private asked(): { stored: StoredReview; session: ActiveSessionDTO } | null {
+    const reviews = this.readStored();
+    const stored = reviews.find(review => !review.deferred) ?? reviews[0];
+    if (!stored || this._engine.isInterrupted()) return null;
+    const session = this.askable().find(open => open.sessionId === stored.sessionId);
+    return session?.status === 'PAUSED' ? { stored, session } : null;
+  }
+
+  /** One review as the object every version reads; several as a list. */
+  private write(reviews: readonly StoredReview[]): void {
+    this._settings.setSetting(FORGOTTEN_REVIEW_KEY, reviews.length > 1 ? reviews : reviews[0] ?? null);
+  }
+
+  private readStored(): StoredReview[] {
+    const value = this._settings.getSetting<Partial<StoredReview> | Array<Partial<StoredReview>> | null>(FORGOTTEN_REVIEW_KEY, null);
+    return (Array.isArray(value) ? value : [value]).flatMap((review): StoredReview[] =>
+      !review || typeof review.sessionId !== 'string' || typeof review.lastPresenceUtc !== 'string'
+        ? []
+        : [{
+            sessionId: review.sessionId,
+            lastPresenceUtc: review.lastPresenceUtc,
+            deferred: review.deferred === true,
+            cause: review.cause === 'closed' ? 'closed' : 'overnight'
+          }]
+    );
   }
 
   private schedule(): ScheduleSettingsDTO {
@@ -288,6 +342,7 @@ export class ForgottenSessionService {
 
   /** Never brings the window forward: it used to show() and focus() it (P8c). */
   private send(review: ForgottenSessionReviewDTO | null): void {
+    this._shownId = review?.sessionId ?? null;
     if (this._outlet) {
       this._outlet.send(IPCChannel.ON_FORGOTTEN_SESSION_REVIEW, review);
       return;
@@ -295,10 +350,6 @@ export class ForgottenSessionService {
     const win = this._getWindow?.();
     if (!win || win.isDestroyed()) return;
     win.webContents.send(IPCChannel.ON_FORGOTTEN_SESSION_REVIEW, review);
-  }
-
-  private static isUnderReview(session: ActiveSessionDTO | null, stored: StoredReview): session is ActiveSessionDTO {
-    return session !== null && session.sessionId === stored.sessionId && session.status === 'PAUSED';
   }
 }
 

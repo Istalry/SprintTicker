@@ -8,6 +8,7 @@ import { ADHOC_PROJECT_ID } from '../../shared/adhoc-project';
 import { SettingsRepository } from '../db/repositories/settings-repository';
 import { ActiveSessionDTO, TaskDTO, ProjectDTO, PauseIntervalDTO, ArgumentException, ArgumentNullException } from '../../shared/dtos';
 import { workedSecondsUntil } from '../../shared/session-review';
+import { isSendable, OpenWork, pausesInside, workTimeSeconds } from '../../shared/worked-time';
 import { addLocalDays, localDateKey } from '../../shared/local-date';
 import { DEFAULT_SPLIT_PAUSE_MINUTES, mergeShortPieces, splitWork, workedSecondsByLocalDay, DayShare } from '../../shared/work-split';
 
@@ -21,7 +22,7 @@ import { TASK_STANDING_CHECK_MS } from '../sync/sync-constants';
 import { TaskOwnership, TaskOwnershipValue } from '../../shared/task-ownership';
 import { TaskClaim, TaskClaimReport } from '../../shared/task-claim';
 import { hasTaskPage } from '../../shared/task-page';
-import { checkAdHocTitle, interruptionTitle, InterruptionSource, InterruptionToPlaceDTO, ToPlaceSummaryDTO } from '../../shared/interruption';
+import { checkAdHocTitle, END_THE_INTERRUPTION_FIRST, interruptionTitle, InterruptionSource, InterruptionToPlaceDTO, ToPlaceSummaryDTO } from '../../shared/interruption';
 import { InterruptionRecord, InterruptionRepository, interruptionSeconds } from '../db/repositories/interruption-repository';
 import { PREVIOUS_TASK_LOOKBACK, previousTaskId } from '../../shared/previous-task';
 import { DEFAULT_START_SIDE_EFFECTS, StartSideEffectsSetting } from '../../shared/flow-settings';
@@ -40,7 +41,11 @@ export interface InterruptionEnded {
    * leaves it paused.
    */
   how: 'stop' | 'stop-back' | 'discard' | 'back' | 'switch' | 'another';
-  /** The session it held, still open and paused for it; null when there is none, or it was resumed. */
+  /**
+   * The session it held, still open and paused for it; null when there is
+   * none, or it was resumed. Of several, the main one, or the first of them
+   * when the main one was paused before the interruption.
+   */
   held: ActiveSessionDTO | null;
 }
 
@@ -62,7 +67,29 @@ export interface StopOptions {
    * undone: it runs when the undo window ends, never after an undo.
    */
   holdRemote?: (send: () => void) => void;
+  /** Which open session to stop; the main one, or the interruption, without it. */
+  sessionId?: string;
 }
+
+/** How the engine ends a session, for its own use. */
+interface FinishOptions extends StopOptions {
+  /** Tells no listener: another end or a start follows at once, and tells for both. */
+  quiet?: boolean;
+}
+
+/** Which session a resume is about; the main one, or the interruption, without `sessionId`. */
+export interface ResumeOptions {
+  sessionId?: string;
+  /**
+   * Whether the tasks a break holds beside it come back too. Unless said
+   * otherwise they do when no session is named -- the user is back -- and do
+   * not when one is.
+   */
+  withHeld?: boolean;
+}
+
+/** The pauses a break makes, which coming back ends for every task it held. */
+const BREAK_REASONS: readonly PauseReason[] = ['interruption', 'lunch'];
 
 /**
  * Core Time Tracking Engine managing finite state machine (Idle, Tracking, Paused),
@@ -73,6 +100,12 @@ export interface StartOptions {
   startedAt?: Date;
   /** The entry's note, kept on the session until it ends (migration 18). */
   note?: string;
+  /** Adds the task beside those running, rather than replacing the main one. */
+  alongside?: boolean;
+  /** Leaves the main task the main one: a set of tasks brought back together. */
+  keepMain?: boolean;
+  /** Replaces every running task, not the main one alone: the stand-up holds them all. */
+  replacesRunning?: boolean;
 }
 
 export class TimeTrackingEngine extends EventEmitter {
@@ -82,19 +115,29 @@ export class TimeTrackingEngine extends EventEmitter {
   private _projectRepo: ProjectRepository;
   private _providerManager: ProviderManager;
   private _listeners: Set<SessionStateCallback> = new Set();
+  /**
+   * The main session. Several can be open (migration 20): this is the one a
+   * command that names none acts on, and the one every surface shows.
+   */
   private _currentSession: ActiveSessionDTO | null = null;
-  /** Whose the tracked task was at the last sync, for the session it was read for. */
-  private _trackedOwnership: { sessionId: string; owner: TaskOwnershipValue } | null = null;
-  /** When the open session's task was first seen leaving the list; cleared when it comes back. */
-  private _leftSeen: { sessionId: string; atUtc: string } | null = null;
+  /** Whose each tracked task was at the last sync, by session. */
+  private readonly _trackedOwnership = new Map<string, TaskOwnershipValue>();
+  /** When each open session's task was first seen leaving the list; cleared when it comes back. */
+  private readonly _leftSeen = new Map<string, string>();
+  /**
+   * Sessions a break held that the user chose to leave paused ("Not now").
+   * Only the main one is kept here, in memory: its pause keeps its reason, so
+   * Back still resumes it.
+   */
+  private readonly _leftPaused = new Set<string>();
   /**
    * The task chosen for the running interruption's time (S9), placed there
    * when it ends. In memory: after a restart the fragment waits to be placed,
    * which is what Later is anyway.
    */
   private _chosenTask: { fragmentId: string; taskId: string } | null = null;
-  /** The minute check of the task being timed (P8e2): when it last asked, and whether it waits on an answer. */
-  private _standingCheck: { sessionId: string; lastMs: number; inFlight: boolean } | null = null;
+  /** The minute check of each task being timed (P8e2), by session: when it last asked, and whether it waits on an answer. */
+  private readonly _standingChecks = new Map<string, { lastMs: number; inFlight: boolean }>();
   private _claimListeners: Set<(report: TaskClaimReport) => void> = new Set();
   private _tickTimer: NodeJS.Timeout | null = null;
   private _syncWorker: OfflineSyncWorker;
@@ -151,12 +194,9 @@ export class TimeTrackingEngine extends EventEmitter {
       this._projectRepo,
       this._taskRepo
     );
-    // The tracked task outlives the provider's list until the session ends,
+    // Every tracked task outlives the provider's list until its session ends,
     // and the session says when it has left it.
-    this._syncWorker.protectTasks(() => {
-      const open = this._sessionRepo.getActiveSession();
-      return open ? [open.taskId] : [];
-    });
+    this._syncWorker.protectTasks(() => this._sessionRepo.getOpenSessions().map(open => open.taskId));
     this._syncWorker.onUnlistedChanged(() => {
       if (this._currentSession) this.notifyListeners();
     });
@@ -164,31 +204,36 @@ export class TimeTrackingEngine extends EventEmitter {
   }
 
   /**
-   * Takes the tracked task's key and title from its row after a sync: a task
+   * Takes each tracked task's key and title from its row after a sync: a task
    * renamed, or moved to another Jira project -- which gives it a new key and
    * keeps its id -- kept its old names on the bar and in the window until the
    * session ended. Ad-hoc work is named by the user, not the provider.
    */
   private followTaskRename(): void {
-    const open = this._currentSession ? this._sessionRepo.getActiveSession() : null;
-    if (!open || open.isAdHoc || isAdHocTaskId(open.taskId)) return;
+    if (!this._currentSession) return;
+    let changed = false;
+    for (const open of this._sessionRepo.getOpenSessions()) changed = this.followTaskOf(open) || changed;
+    if (!changed) return;
+    this._currentSession = this._sessionRepo.getActiveSession();
+    this.notifyListeners();
+  }
+
+  /** One session's half of `followTaskRename`: true when its name or its owner changed. */
+  private followTaskOf(open: ActiveSessionDTO): boolean {
+    if (open.isAdHoc || isAdHocTaskId(open.taskId)) return false;
     const task = this._taskRepo.getTaskById(open.taskId);
-    if (!task) return;
+    if (!task) return false;
     // Whose it is moves without a rename, and the screens say so: a task
     // reassigned while it stays in progress is still listed, so the sync's
     // unlisted set -- which notifies on its own -- never changes for it.
     // The first sync of a session has nothing to compare with, and says so
     // only when the task is not the user's.
     const owner = task.ownership ?? TaskOwnership.MINE;
-    const before = this._trackedOwnership?.sessionId === open.sessionId ? this._trackedOwnership.owner : TaskOwnership.MINE;
-    const ownerChanged = owner !== before;
-    this._trackedOwnership = { sessionId: open.sessionId, owner };
+    const ownerChanged = owner !== (this._trackedOwnership.get(open.sessionId) ?? TaskOwnership.MINE);
+    this._trackedOwnership.set(open.sessionId, owner);
     const renamed = task.key !== open.taskKey || task.title !== open.taskTitle;
-    if (renamed) {
-      this._sessionRepo.renameSessionTask(open.sessionId, task.key, task.title);
-      this._currentSession = this._sessionRepo.getActiveSession();
-    }
-    if (renamed || ownerChanged) this.notifyListeners();
+    if (renamed) this._sessionRepo.renameSessionTask(open.sessionId, task.key, task.title);
+    return renamed || ownerChanged;
   }
 
   /**
@@ -222,7 +267,7 @@ export class TimeTrackingEngine extends EventEmitter {
     this._tickTimer = setInterval(() => {
       try {
         const active = this.getCurrentSession();
-        if (!active || active.status !== 'TRACKING') {
+        if (!active || !this.anythingRuns()) {
           this.stopTickLoop();
           return;
         }
@@ -232,11 +277,16 @@ export class TimeTrackingEngine extends EventEmitter {
         // renders, two asset uploads, two draws, and two IPC messages to the
         // renderer. Genuine state changes (start, pause, stop) render directly
         // from the IPC handlers and the input decoder, not from this loop.
-        this.emit('tick', active);
-        this.notifyListeners();
-        // The held session, not an interruption's view of it: a take-up
-        // waiting on the task waits through the interruption, paused.
-        this._sideEffects.onTick(this.sessionView());
+        //
+        // Not for a main task that is paused while another runs: nothing it
+        // shows moves, and every tick is a redraw.
+        if (active.status === 'TRACKING') {
+          this.emit('tick', active);
+          this.notifyListeners();
+        }
+        // The held sessions, not an interruption's view of one: a take-up
+        // waiting on a task waits through the interruption, paused.
+        this._sideEffects.onTick(this.getOpenSessions());
         this.checkStandingEveryMinute();
       } catch {
         this.stopTickLoop();
@@ -249,6 +299,19 @@ export class TimeTrackingEngine extends EventEmitter {
       clearInterval(this._tickTimer);
       this._tickTimer = null;
     }
+  }
+
+  /** Whether a second passing changes anything: an interruption or a session is running. */
+  private anythingRuns(): boolean {
+    const fragment = this._interruptions.getRunning();
+    if (fragment && !fragment.pausedAtUtc) return true;
+    return this._sessionRepo.getOpenSessions().some(session => session.status === 'TRACKING');
+  }
+
+  /** Ticks while anything runs: one task paused or stopped leaves the others timing. */
+  private followTicks(): void {
+    if (this.anythingRuns()) this.startTickLoop();
+    else this.stopTickLoop();
   }
 
   /// <summary>
@@ -278,13 +341,9 @@ export class TimeTrackingEngine extends EventEmitter {
       return null;
     }
 
-    // If session was in TRACKING state during app crash/reboot, calculate accurate elapsed time
+    // If a session was in TRACKING state during app crash/reboot, calculate accurate elapsed time
     this._currentSession = active;
-    if (active.status === 'TRACKING' || this._interruptions.getRunning()) {
-      this.startTickLoop();
-    } else {
-      this.stopTickLoop();
-    }
+    this.followTicks();
     this.notifyListeners();
     return this.getCurrentSession();
   }
@@ -314,11 +373,13 @@ export class TimeTrackingEngine extends EventEmitter {
    */
   public getPreviousTask(): TaskDTO | null {
     const open = this._currentSession && this._currentSession.status !== 'COMPLETED' ? this._currentSession : null;
+    // A task timed beside the main one is not one to go back to.
+    const openTaskIds = new Set(open ? this._sessionRepo.getOpenSessions().map(session => session.taskId) : []);
     const taskId = previousTaskId({
       currentTaskId: open?.taskId ?? null,
       storedPreviousTaskId: open ? this._sessionRepo.getPreviousTaskId(open.sessionId) : null,
       recentEndedTaskIds: this._sessionRepo.getRecentEndedTaskIds(PREVIOUS_TASK_LOOKBACK),
-      isOffered: id => this._taskRepo.isOffered(id)
+      isOffered: id => !openTaskIds.has(id) && this._taskRepo.isOffered(id)
     });
     return taskId ? this._taskRepo.getTaskById(taskId) : null;
   }
@@ -334,41 +395,177 @@ export class TimeTrackingEngine extends EventEmitter {
   /// reach the interruption: each command checks for one first.
   public getCurrentSession(): ActiveSessionDTO | null {
     const running = this._interruptions.getRunning();
-    return running ? this.fragmentView(running) : this.sessionView();
+    const session = running ? this.fragmentView(running) : this.sessionView();
+    return session ? { ...session, openWork: this.openWork(running ? session : null) } : null;
   }
 
-  /** The open session itself, held or not: what every rule about sessions reads. */
-  private sessionView(): ActiveSessionDTO | null {
+  /** Every open task as the entry it would make now, and the interruption that runs: what a day counts of them. */
+  private openWork(fragment: ActiveSessionDTO | null): OpenWork[] {
+    return [...(fragment ? [fragment] : []), ...this._sessionRepo.getOpenSessions()].map(session => {
+      const pauses = session === fragment ? [] : this.getClosedPauses(session.sessionId);
+      return {
+        sessionId: session.sessionId,
+        startedAtUtc: session.startTimeUtc,
+        durationSeconds: session.elapsedSeconds,
+        sendable: isSendable(session),
+        ...(pauses.length > 0 ? { pauses } : {})
+      };
+    });
+  }
+
+  /**
+   * Every open session, running or paused, the main one first. During an
+   * interruption they are the sessions it holds, paused, never its own view.
+   */
+  public getOpenSessions(): ActiveSessionDTO[] {
+    if (!this._currentSession) return [];
+    return this._sessionRepo.getOpenSessions().map(session => this.withTaskState(session));
+  }
+
+  /**
+   * Makes an open session the main one: the user's choice, kept across a
+   * restart. It changes no time, and does not resume a paused one.
+   *
+   * @throws ArgumentException for a session that is not open, or during an
+   * interruption, when choosing a task does nothing.
+   */
+  public setMainSession(sessionId: string): ActiveSessionDTO {
+    if (!sessionId) throw new ArgumentNullException('sessionId');
+    if (this._interruptions.getRunning()) throw new ArgumentException(END_THE_INTERRUPTION_FIRST, 'sessionId');
+    if (!this.storedSession(sessionId)) throw new ArgumentException(`No open session ${sessionId}.`, 'sessionId');
+    if (this._currentSession?.sessionId !== sessionId) {
+      this._sessionRepo.setMain(sessionId);
+      this._currentSession = this._sessionRepo.getActiveSession();
+      this.notifyListeners();
+    }
+    return this.sessionView()!;
+  }
+
+  /**
+   * The sessions a break holds, the main one first: paused for the running
+   * interruption, or for the last one or Lunch until the user is back. Never
+   * one the user had paused, which coming back leaves paused.
+   */
+  public getHeldSessions(reason: 'interruption' | 'lunch'): ActiveSessionDTO[] {
+    const held = reason === 'interruption'
+      ? this.heldBy(this._interruptions.getRunning())
+      : this.getOpenSessions().filter(session => this.openPauseReason(session.sessionId) === reason);
+    return held.filter(session => !this._leftPaused.has(session.sessionId));
+  }
+
+  /**
+   * The user leaves paused what a break held ("Not now"): from here those are
+   * paused tasks like any other, and coming back to one brings back no other.
+   */
+  public releaseHolds(): void {
+    this.leaveOthersPaused(BREAK_REASONS);
+    const main = this._currentSession;
+    const reason = this.openPauseReason();
+    if (main && reason && BREAK_REASONS.includes(reason)) this._leftPaused.add(main.sessionId);
+  }
+
+  private leaveOthersPaused(reasons: readonly PauseReason[]): void {
+    for (const session of this._sessionRepo.getOpenSessions()) {
+      if (session.sessionId === this._currentSession?.sessionId || session.status !== 'PAUSED') continue;
+      const reason = this._sessionRepo.getOpenPauseReason(session.sessionId);
+      if (reason && reasons.includes(reason)) this._sessionRepo.setOpenPauseReason(session.sessionId, 'user');
+    }
+  }
+
+  /** The open sessions `fragment` paused; those paused for any interruption without one. */
+  private heldBy(fragment: InterruptionRecord | null): ActiveSessionDTO[] {
+    return this.getOpenSessions().filter(session =>
+      session.status === 'PAUSED' && Boolean(session.lastPauseStartUtc) &&
+      this._sessionRepo.getOpenPauseReason(session.sessionId) === 'interruption' &&
+      !(fragment?.interruptedWasPaused && fragment.interruptedSessionId === session.sessionId)
+    );
+  }
+
+  /** Every task a break holds runs again from `atMs`, never before its own pause began. */
+  private resumeHeld(atMs: number): void {
+    for (const reason of ['interruption', 'lunch'] as const) {
+      for (const held of this.getHeldSessions(reason)) {
+        this.resumeHeldAt(held, Math.max(Date.parse(held.lastPauseStartUtc!), atMs));
+      }
+    }
+  }
+
+  /** The earliest instant a session can lend time from: its start, or its last pause's end. */
+  private lendableFrom(session: ActiveSessionDTO): number {
+    let floor = Date.parse(session.startTimeUtc);
+    for (const pause of this._sessionRepo.getPauseIntervals(session.sessionId)) {
+      if (pause.resumedAtUtc) floor = Math.max(floor, Date.parse(pause.resumedAtUtc));
+    }
+    return floor;
+  }
+
+  /** An open session as stored, by id; the main one without. */
+  private storedSession(sessionId?: string): ActiveSessionDTO | null {
+    if (!sessionId) return this._sessionRepo.getActiveSession();
+    return this._sessionRepo.getOpenSessions().find(session => session.sessionId === sessionId) ?? null;
+  }
+
+  /** The running interruption, when a command addresses it: by its id, or by naming no session. */
+  private addressedFragment(sessionId?: string): InterruptionRecord | null {
+    const running = this._interruptions.getRunning();
+    return running && (!sessionId || sessionId === running.id) ? running : null;
+  }
+
+  /**
+   * A session just ended: when it was the main one, a task still running
+   * takes its place before a paused one. One a break holds counts as
+   * running: it comes back with the break.
+   */
+  private followMain(endedSessionId: string): void {
+    const open = this._sessionRepo.getOpenSessions();
+    if (this._currentSession?.sessionId === endedSessionId && open.length > 1) {
+      const runs = (session: ActiveSessionDTO): boolean => {
+        if (session.status === 'TRACKING') return true;
+        const reason = this._sessionRepo.getOpenPauseReason(session.sessionId);
+        return reason !== null && BREAK_REASONS.includes(reason);
+      };
+      const next = open.find(runs);
+      if (next) this._sessionRepo.setMain(next.sessionId);
+    }
+    this._currentSession = this._sessionRepo.getActiveSession();
+  }
+
+  /** An open session itself, held or not: what every rule about sessions reads. The main one without an id. */
+  private sessionView(sessionId?: string): ActiveSessionDTO | null {
     if (!this._currentSession) return null;
-    const session = this._sessionRepo.getActiveSession();
-    if (session && this.hasLeftTheList(session)) {
+    const session = this.storedSession(sessionId);
+    return session ? this.withTaskState(session) : null;
+  }
+
+  /** The session with what its task has become: left the list, someone else's, or not yet named. */
+  private withTaskState(session: ActiveSessionDTO): ActiveSessionDTO {
+    if (this.hasLeftTheList(session)) {
       // Listed as a teammate's is seen, not inferred: it is open, and theirs.
       const someoneElses = this.isSomeoneElses(session);
       const reason = someoneElses ? 'reassigned' : this._syncWorker.unlistedReason(session.taskId);
       const ownerName = someoneElses ? this._taskRepo.getTaskById(session.taskId)?.assigneeName : undefined;
       // Seen here first, whichever read found it: the sync or the minute check.
-      if (this._leftSeen?.sessionId !== session.sessionId) {
-        this._leftSeen = { sessionId: session.sessionId, atUtc: new Date().toISOString() };
-      }
+      const leftAtUtc = this._leftSeen.get(session.sessionId) ?? new Date().toISOString();
+      this._leftSeen.set(session.sessionId, leftAtUtc);
       return {
         ...session,
         taskUnlisted: true,
-        taskLeftAtUtc: this._leftSeen.atUtc,
+        taskLeftAtUtc: leftAtUtc,
         ...(reason ? { taskLeftBecause: reason } : {}),
         ...(ownerName ? { taskOwnerName: ownerName } : {})
       };
     }
-    if (this._leftSeen?.sessionId === session?.sessionId) this._leftSeen = null;
+    this._leftSeen.delete(session.sessionId);
     // An interruption not yet named nor assigned says so: read from its task
     // row, which naming it clears, so the session never holds a stale copy.
-    if (session && (session.isAdHoc || isAdHocTaskId(session.taskId)) && this._taskRepo.getTaskById(session.taskId)?.unsorted) {
+    if ((session.isAdHoc || isAdHocTaskId(session.taskId)) && this._taskRepo.getTaskById(session.taskId)?.unsorted) {
       return { ...session, unsorted: true };
     }
     return session;
   }
 
   /**
-   * Reads the task being timed once a minute (P8e2), from the tick: a
+   * Reads each task being timed once a minute (P8e2), from the tick: a
    * reassignment, a close or a deletion shows within a minute rather than at
    * the next sync. Not during an interruption -- the held task waits -- nor
    * for ad-hoc work; the worker skips what no provider can answer. The first
@@ -376,14 +573,20 @@ export class TimeTrackingEngine extends EventEmitter {
    */
   private checkStandingEveryMinute(): void {
     if (this._interruptions.getRunning()) return;
-    const open = this._currentSession;
-    if (!open || open.isAdHoc || isAdHocTaskId(open.taskId)) return;
+    const open = this._sessionRepo.getOpenSessions();
+    const openIds = new Set(open.map(session => session.sessionId));
+    for (const id of [...this._standingChecks.keys()]) if (!openIds.has(id)) this._standingChecks.delete(id);
+    for (const session of open) if (session.status === 'TRACKING') this.checkStandingOf(session);
+  }
+
+  private checkStandingOf(open: ActiveSessionDTO): void {
+    if (open.isAdHoc || isAdHocTaskId(open.taskId)) return;
     const nowMs = Date.now();
-    if (this._standingCheck?.sessionId !== open.sessionId) {
-      this._standingCheck = { sessionId: open.sessionId, lastMs: nowMs, inFlight: false };
+    const check = this._standingChecks.get(open.sessionId);
+    if (!check) {
+      this._standingChecks.set(open.sessionId, { lastMs: nowMs, inFlight: false });
       return;
     }
-    const check = this._standingCheck;
     if (check.inFlight || nowMs - check.lastMs < TASK_STANDING_CHECK_MS) return;
     check.lastMs = nowMs;
     check.inFlight = true;
@@ -391,9 +594,9 @@ export class TimeTrackingEngine extends EventEmitter {
       changed => {
         check.inFlight = false;
         // The session may have ended or moved on while the read was out.
-        if (!changed || this._currentSession?.sessionId !== open.sessionId) return;
+        if (!changed || !this.storedSession(open.sessionId)) return;
         // The sync's own comparison then has nothing new to say.
-        this._trackedOwnership = { sessionId: open.sessionId, owner: this._taskRepo.ownershipOf(open.taskId) ?? TaskOwnership.MINE };
+        this._trackedOwnership.set(open.sessionId, this._taskRepo.ownershipOf(open.taskId) ?? TaskOwnership.MINE);
         this.notifyListeners();
       },
       err => {
@@ -413,7 +616,8 @@ export class TimeTrackingEngine extends EventEmitter {
    * Refused before anything moves for an interruption (placed, not moved),
    * ad-hoc work (assigned), the same task, or a time shorter than the new
    * provider records. A move refused after the stop still starts the task:
-   * the time stays on the first, and the refusal is rethrown.
+   * the time stays on the first, and the refusal is rethrown. The other tasks
+   * running are neither stopped nor replaced.
    */
   public moveSessionTo(taskId: string, reassign: (worklogId: string, taskId: string) => void): ActiveSessionDTO {
     if (!taskId) throw new ArgumentNullException('taskId');
@@ -431,14 +635,16 @@ export class TimeTrackingEngine extends EventEmitter {
         'taskId'
       );
     }
-    this.stopSession(WORKLOG_COMMENTS.SWITCHED_TASK);
+    this.endNow(open.sessionId, WORKLOG_COMMENTS.SWITCHED_TASK, undefined, { quiet: this.getOpenSessions().length > 1 });
     let refusal: unknown = null;
     try {
       for (const log of this._worklogRepo.getWorklogsOfSession(open.sessionId)) reassign(log.id, taskId);
     } catch (err) {
       refusal = err;
     }
-    const next = this.startTask(taskId);
+    // Alongside: the task it replaces has stopped above, and another took its
+    // place as the main one.
+    const next = this.startTask(taskId, false, undefined, undefined, undefined, { alongside: true });
     if (refusal) throw refusal;
     return next;
   }
@@ -478,12 +684,10 @@ export class TimeTrackingEngine extends EventEmitter {
     return !session.isAdHoc && this._taskRepo.ownershipOf(session.taskId) === TaskOwnership.OTHER;
   }
 
-  /** Seconds logged from `fromKey` to `toKey`, both local days and both included. */
+  /** The work time from `fromKey` to `toKey`, both local days and both included: each hour of a day once. */
   public getLoggedSeconds(fromKey: string, toKey: string): number {
     let total = 0;
-    for (let day = fromKey; day <= toKey; day = addLocalDays(day, 1)) {
-      for (const log of this._worklogRepo.getWorklogsByDate(day)) total += log.durationSeconds;
-    }
+    for (let day = fromKey; day <= toKey; day = addLocalDays(day, 1)) total += workTimeSeconds(this._worklogRepo.getWorklogsByDate(day));
     return total;
   }
 
@@ -498,10 +702,11 @@ export class TimeTrackingEngine extends EventEmitter {
   }
 
   /**
-   * Interrupt (D2): the task running is held as it was -- paused, with the
+   * Interrupt (D2): every task running is held as it was -- paused, with the
    * reason `interruption`, from `at` -- and a fragment opens. Nothing is
    * logged or sent. A task already paused stays paused, and Back leaves it
-   * so. During an interruption, Interrupt is Another.
+   * so. During an interruption, Interrupt is Another. The fragment names the
+   * main session; the pause's reason names the others it holds.
    *
    * `at` backdates it ("started 5 min ago"): never before the held session
    * began, nor in the future.
@@ -514,11 +719,17 @@ export class TimeTrackingEngine extends EventEmitter {
     const startIso = new Date(startMs).toISOString();
 
     const wasPaused = held !== null && held.status === 'PAUSED';
-    if (held && held.status === 'TRACKING') {
-      this._sessionRepo.updateStatus(held.sessionId, 'PAUSED', held.totalPausedSeconds, startIso);
-      this._sessionRepo.recordPauseInterval(held.sessionId, startIso, undefined, 'interruption');
-      this._currentSession = this._sessionRepo.getActiveSession();
+    // One still paused for an earlier interruption is not held by this one.
+    this.leaveOthersPaused(['interruption']);
+    for (const session of this.getOpenSessions()) {
+      if (session.status !== 'TRACKING') continue;
+      // One started since keeps the time before it: its pause begins with it.
+      const fromIso = session.sessionId === held?.sessionId
+        ? startIso
+        : new Date(Math.max(startMs, this.lendableFrom(session))).toISOString();
+      this.pauseFrom(session, fromIso, 'interruption');
     }
+    this._currentSession = this._sessionRepo.getActiveSession();
     this._interruptions.open({
       id: createId(IdPrefix.INTERRUPTION),
       startedAtUtc: startIso,
@@ -551,9 +762,9 @@ export class TimeTrackingEngine extends EventEmitter {
   }
 
   /**
-   * Back: the interruption ends, and the session it held runs again -- or
-   * stays paused, when it was paused before. After Stop, Back still resumes
-   * it while it is paused for the interruption. `addGapMinutes` ends the
+   * Back: the interruption ends, and every session it held runs again -- one
+   * paused before stays paused. After Stop, Back still resumes them while
+   * they are paused for the interruption. `addGapMinutes` ends the
    * pause that much earlier ("Back, add the 6 min"), never before it began.
    *
    * @throws ArgumentException with no interruption running and nothing held.
@@ -573,36 +784,31 @@ export class TimeTrackingEngine extends EventEmitter {
     if (running) {
       this._interruptions.close(running.id, new Date(nowMs).toISOString());
     } else {
-      const open = this.sessionView();
-      if (!open || open.status !== 'PAUSED' || this._sessionRepo.getOpenPauseReason(open.sessionId) !== 'interruption') {
+      const main = this.sessionView();
+      if (!main || (this.openPauseReason() !== 'interruption' && this.heldBy(null).length === 0)) {
         throw new ArgumentException('No interruption to come back from.', 'addGapMinutes');
       }
-      fragment = this._interruptions.getLatestFor(open.sessionId);
+      fragment = this._interruptions.getLatestFor(main.sessionId);
     }
-    if (fragment) this.resumeHeldBy(fragment, nowMs - addGapMinutes * 60_000);
+    this.resumeHeldBy(fragment, nowMs - addGapMinutes * 60_000);
     if (running) this.tellInterruptionEnded(running.id, how);
     this.notifyListeners();
     return this.getCurrentSession();
   }
 
   /**
-   * The session `fragment` held runs again, from `atMs` -- never before its
-   * pause began -- when it ran before the interruption and still waits,
-   * paused for it. A task paused before stays paused.
+   * The sessions `fragment` held run again together, from `atMs` -- never
+   * before their pause began -- when they ran before the interruption and
+   * still wait, paused for it. A task paused before stays paused.
    */
-  private resumeHeldBy(fragment: InterruptionRecord, atMs: number): void {
-    const held = this.sessionView();
-    if (
-      held && held.sessionId === fragment.interruptedSessionId && !fragment.interruptedWasPaused &&
-      held.status === 'PAUSED' && held.lastPauseStartUtc &&
-      this._sessionRepo.getOpenPauseReason(held.sessionId) === 'interruption'
-    ) {
-      this.resumeHeldAt(held, Math.max(Date.parse(held.lastPauseStartUtc), atMs));
+  private resumeHeldBy(fragment: InterruptionRecord | null, atMs: number): void {
+    for (const held of this.heldBy(fragment)) {
+      this.resumeHeldAt(held, Math.max(Date.parse(held.lastPauseStartUtc!), atMs));
     }
   }
 
   /**
-   * Stop: the interruption ends; the session it held stays paused, and the
+   * Stop: the interruption ends; the sessions it held stay paused, and the
    * schedule asks "Back to MG-12?" (`onInterruptionEnded`). `atUtc` ends it
    * in the past: a fragment left running overnight ends at the last activity.
    */
@@ -796,7 +1002,8 @@ export class TimeTrackingEngine extends EventEmitter {
     const fragment = this._interruptions.get(id);
     if (!fragment) return;
     const session = this.sessionView();
-    const held = session && session.sessionId === fragment.interruptedSessionId && session.status === 'PAUSED' ? session : null;
+    const held = this.heldBy(fragment)[0] ??
+      (session && session.sessionId === fragment.interruptedSessionId && session.status === 'PAUSED' ? session : null);
     for (const listener of this._interruptionListeners) {
       try {
         listener({ fragment, how, held });
@@ -854,21 +1061,19 @@ export class TimeTrackingEngine extends EventEmitter {
     const running = this.requireRunningFragment();
     const view = this.sessionView();
     const held = view && view.sessionId === running.interruptedSessionId ? view : null;
-    let floor = Number.NEGATIVE_INFINITY;
-    if (held) {
-      floor = Date.parse(held.startTimeUtc);
-      for (const pause of this._sessionRepo.getPauseIntervals(held.sessionId)) {
-        if (pause.resumedAtUtc) floor = Math.max(floor, Date.parse(pause.resumedAtUtc));
-      }
-    }
+    let floor = held ? this.lendableFrom(held) : Number.NEGATIVE_INFINITY;
     const before = running.afterId ? this._interruptions.get(running.afterId) : null;
     if (before?.endedAtUtc) floor = Math.max(floor, Date.parse(before.endedAtUtc));
     const startIso = new Date(Math.max(Math.min(at.getTime(), Date.now()), floor)).toISOString();
     if (startIso === running.startedAtUtc) return this.getCurrentSession()!;
 
-    // Only the first of a run took its pause at its own start.
-    if (held && !running.interruptedWasPaused && !running.afterId) {
-      this._sessionRepo.moveOpenPauseStart(held.sessionId, running.startedAtUtc, startIso);
+    // Only the first of a run took its pauses at its own start.
+    if (!running.afterId) {
+      for (const session of this.heldBy(running)) {
+        const from = session.sessionId === held?.sessionId ? running.startedAtUtc : session.lastPauseStartUtc!;
+        const to = new Date(Math.max(Date.parse(startIso), this.lendableFrom(session))).toISOString();
+        this._sessionRepo.moveOpenPauseStart(session.sessionId, from, to);
+      }
       this._currentSession = this._sessionRepo.getActiveSession();
     }
     this._interruptions.setStart(running.id, startIso);
@@ -878,9 +1083,9 @@ export class TimeTrackingEngine extends EventEmitter {
 
   /**
    * "It was something else" (2026-11-17): a span already past, timed on the
-   * running task, becomes an interruption that ended -- the task's pause
+   * running tasks, becomes an interruption that ended -- each task's pause
    * from `fromUtc` to `toUtc`, closed, and a fragment over the same span,
-   * waiting to be placed. The task keeps running. Asked after time away
+   * waiting to be placed. The tasks keep running. Asked after time away
    * from the computer, which never pauses the task: only the user moves
    * that time.
    *
@@ -900,19 +1105,20 @@ export class TimeTrackingEngine extends EventEmitter {
     if (!Number.isFinite(askedFrom) || !Number.isFinite(askedTo)) {
       throw new ArgumentException(`Not a span: ${String(fromUtc)} to ${String(toUtc)}.`, 'fromUtc');
     }
-    let floor = Date.parse(held.startTimeUtc);
-    for (const pause of this._sessionRepo.getPauseIntervals(held.sessionId)) {
-      if (pause.resumedAtUtc) floor = Math.max(floor, Date.parse(pause.resumedAtUtc));
-    }
-    const fromMs = Math.max(askedFrom, floor);
+    const fromMs = Math.max(askedFrom, this.lendableFrom(held));
     const toMs = Math.min(askedTo, Date.now());
     if (toMs <= fromMs) throw new ArgumentException('The span has no time the task can give.', 'toUtc');
     const fromIso = new Date(fromMs).toISOString();
     const toIso = new Date(toMs).toISOString();
 
-    this._sessionRepo.recordPauseInterval(held.sessionId, fromIso, toIso, 'interruption');
-    const stored = this._sessionRepo.getStoredPausedSeconds(held.sessionId);
-    this._sessionRepo.updateStatus(held.sessionId, 'TRACKING', stored + Math.floor((toMs - fromMs) / 1000), undefined);
+    for (const session of this.getOpenSessions()) {
+      if (session.status !== 'TRACKING') continue;
+      const lentFrom = Math.max(fromMs, this.lendableFrom(session));
+      if (toMs <= lentFrom) continue;
+      this._sessionRepo.recordPauseInterval(session.sessionId, new Date(lentFrom).toISOString(), toIso, 'interruption');
+      const stored = this._sessionRepo.getStoredPausedSeconds(session.sessionId);
+      this._sessionRepo.updateStatus(session.sessionId, 'TRACKING', stored + Math.floor((toMs - lentFrom) / 1000), undefined);
+    }
     const id = createId(IdPrefix.INTERRUPTION);
     this._interruptions.open({
       id,
@@ -999,14 +1205,21 @@ export class TimeTrackingEngine extends EventEmitter {
     };
   }
 
-  /** Resumes the held session as of `atMs`: its pause ends then, and what follows is work. */
-  private resumeHeldAt(held: ActiveSessionDTO, atMs: number): void {
+  /** Pauses a running session from `fromIso`. Tells nobody: the caller does, once. */
+  private pauseFrom(session: ActiveSessionDTO, fromIso: string, reason: PauseReason): void {
+    this._sessionRepo.updateStatus(session.sessionId, 'PAUSED', session.totalPausedSeconds, fromIso);
+    this._sessionRepo.recordPauseInterval(session.sessionId, fromIso, undefined, reason);
+  }
+
+  /** Resumes a paused session as of `atMs`: its pause ends then, and what follows is work. */
+  private resumeHeldAt(held: ActiveSessionDTO, atMs: number, reason: PauseReason = 'interruption'): void {
+    this._leftPaused.delete(held.sessionId);
     const pauseStart = Date.parse(held.lastPauseStartUtc!);
     const stored = this._sessionRepo.getStoredPausedSeconds(held.sessionId);
     const atIso = new Date(atMs).toISOString();
     this._sessionRepo.updateStatus(held.sessionId, 'TRACKING', stored + Math.floor((atMs - pauseStart) / 1000), undefined);
     if (!this._sessionRepo.closeLatestPause(held.sessionId, atIso)) {
-      this._sessionRepo.recordPauseInterval(held.sessionId, held.lastPauseStartUtc!, atIso, 'interruption');
+      this._sessionRepo.recordPauseInterval(held.sessionId, held.lastPauseStartUtc!, atIso, reason);
     }
     this._currentSession = this._sessionRepo.getActiveSession();
     this.startTickLoop();
@@ -1059,6 +1272,9 @@ export class TimeTrackingEngine extends EventEmitter {
       return;
     }
     this._taskRepo.renameAdHocTask(taskId, name);
+    // Timed beside the main task: its session's copy of the name follows.
+    const open = this.getOpenSessions().find(session => session.taskId === taskId);
+    if (open) this._sessionRepo.renameSessionTask(open.sessionId, open.taskKey, name);
   }
 
   /**
@@ -1087,6 +1303,10 @@ export class TimeTrackingEngine extends EventEmitter {
     if (isAdHocTaskId(taskId)) throw new ArgumentException('Assign it to a task, not to other ad-hoc work.', 'taskId');
     const task = this._taskRepo.getTaskById(taskId);
     if (!task) throw new ArgumentException(`No task ${taskId}.`, 'taskId');
+    // One open session per task (migration 20): said here rather than by the index.
+    if (this.getOpenSessions().some(session => session.taskId === taskId)) {
+      throw new ArgumentException(`${task.key} is timed already. Stop it first.`, 'taskId');
+    }
 
     const providerId = this.providerOfProject(task.projectId);
     this._sessionRepo.retargetSession(open.sessionId, {
@@ -1125,9 +1345,39 @@ export class TimeTrackingEngine extends EventEmitter {
     return new Date(ms).toISOString();
   }
 
-  /// <summary>
-  /// Starts tracking a task session.
-  /// </summary>
+  /**
+   * What a start stops. The main session, whether it runs or is paused; none
+   * for a start alongside. For the stand-up, every running task and those the
+   * interruption it ends was holding: with several open, one the user paused
+   * stays paused, and with one it is replaced as by any start.
+   */
+  private replacedBy(open: readonly ActiveSessionDTO[], running: InterruptionRecord | null, taskId: string, options: StartOptions): ActiveSessionDTO[] {
+    if (options.alongside) return [];
+    if (!options.replacesRunning || open.length <= 1) return open.slice(0, 1);
+    const held = new Set(running ? this.heldBy(running).map(session => session.sessionId) : []);
+    return open.filter(session => (session.status === 'TRACKING' || held.has(session.sessionId)) && session.taskId !== taskId);
+  }
+
+  /** A start on a task already open: it goes on, resumed if it was paused, and never gets a second timer. */
+  private continueSession(session: ActiveSessionDTO, atMs: number, keepMain: boolean): ActiveSessionDTO {
+    const open = this.storedSession(session.sessionId)!;
+    if (open.status === 'PAUSED' && open.lastPauseStartUtc) {
+      this.resumeHeldAt(open, Math.max(Date.parse(open.lastPauseStartUtc), atMs), 'user');
+    }
+    if (!keepMain) this._sessionRepo.setMain(open.sessionId);
+    this._currentSession = this._sessionRepo.getActiveSession();
+    this.followTicks();
+    this.notifyListeners();
+    return this.sessionView(open.sessionId)!;
+  }
+
+  /**
+   * Starts tracking a task. A normal start replaces the main task and leaves
+   * the others running; `options.alongside` replaces none. Either way the
+   * task becomes the main one, and one already running goes on as it was.
+   *
+   * Starting is coming back: the tasks a break was holding run again.
+   */
   public startTask(
     taskId: string,
     isAdHoc: boolean = false,
@@ -1145,26 +1395,42 @@ export class TimeTrackingEngine extends EventEmitter {
     // A start during an interruption is Switch task: the interruption ends,
     // waiting to be placed, and the session it held is stopped below.
     const running = this._interruptions.getRunning();
+    if (options.alongside && running) throw new ArgumentException(END_THE_INTERRUPTION_FIRST, 'options');
+    const open = this.getOpenSessions();
+    const replaced = this.replacedBy(open, running, taskId, options);
+    const already = taskId ? open.find(session => session.taskId === taskId && !replaced.includes(session)) : undefined;
     // "Joined 5 min ago" (P8c2): the new session starts then, and those
     // minutes come off what it replaces, as an interruption's do. Never
     // before what it replaces began, nor in the future.
-    const startIso = this.startOf(options.startedAt, running?.startedAtUtc ?? this._currentSession?.startTimeUtc);
+    const startIso = this.startOf(
+      options.startedAt,
+      options.alongside ? undefined : running?.startedAtUtc ?? this._currentSession?.startTimeUtc
+    );
     const backdated = Date.parse(startIso) < Date.now();
     if (running) {
       this._interruptions.close(running.id, startIso);
       this.tellInterruptionEnded(running.id, 'switch');
     }
 
-    // Finalize any existing active session before starting new task. Its
+    // Finalize what it replaces before starting new task. The first one's
     // task is the new session's previous one (migration 14).
-    let replacedTaskId: string | undefined;
-    if (this._currentSession && this._currentSession.status !== 'COMPLETED') {
-      replacedTaskId = this._currentSession.taskId;
+    const replacedTaskId = replaced[0]?.taskId;
+    // With others open the end is told with the start, once: between the two,
+    // another task would be the main one for an instant.
+    const quiet = open.length > 1;
+    for (const session of replaced) {
       // Held by the interruption just closed, it stops now: its pause ran to
       // the fragment's start, and the minutes after that are the fragment's.
-      if (backdated && !running) this.stopSessionAt(startIso, WORKLOG_COMMENTS.SWITCHED_TASK);
-      else this.stopSession(WORKLOG_COMMENTS.SWITCHED_TASK);
+      if (backdated && !running) {
+        const endIso = Date.parse(session.startTimeUtc) > Date.parse(startIso) ? session.startTimeUtc : startIso;
+        this.endAt(session.sessionId, endIso, WORKLOG_COMMENTS.SWITCHED_TASK, undefined, { quiet });
+      } else {
+        this.endNow(session.sessionId, WORKLOG_COMMENTS.SWITCHED_TASK, undefined, { quiet });
+      }
     }
+    if (!options.replacesRunning) this.resumeHeld(Date.parse(startIso));
+    if (already) return this.continueSession(already, Date.parse(startIso), options.keepMain === true);
+    const keptMainId = options.keepMain ? this._currentSession?.sessionId : undefined;
 
     // Ad-hoc by its id as well as by the flag: a list offering an ad-hoc row
     // again starts it as an ordinary task. See isAdHocTaskId.
@@ -1248,13 +1514,16 @@ export class TimeTrackingEngine extends EventEmitter {
     };
 
     this._sessionRepo.saveSession(newSession, replacedTaskId !== effectiveTaskId ? replacedTaskId : undefined);
+    this._sessionRepo.linkWithOpen(sessionId);
+    if (keptMainId) this._sessionRepo.setMain(keptMainId);
     this._currentSession = this._sessionRepo.getActiveSession();
     this.startTickLoop();
     this.notifyListeners();
 
-    if (takeUp) this.scheduleTakeUp(this._currentSession!, takeUp.id, providerId);
+    const started = this.storedSession(sessionId)!;
+    if (takeUp) this.scheduleTakeUp(started, takeUp.id, providerId);
 
-    return this._currentSession!;
+    return started;
   }
 
   /**
@@ -1280,8 +1549,8 @@ export class TimeTrackingEngine extends EventEmitter {
   private scheduleTakeUp(session: ActiveSessionDTO, taskId: string, providerId: string | undefined): void {
     this._sideEffects.schedule(session, () => {
       const task = this._taskRepo.getTaskById(taskId);
-      const open = this._currentSession;
-      if (!task || !open || open.sessionId !== session.sessionId || open.taskId !== taskId) return;
+      const open = this.storedSession(session.sessionId);
+      if (!task || !open || open.taskId !== taskId) return;
       const claimable = this.takeUpTask(task, providerId);
       if (claimable) this.claimTask(open, providerId);
     });
@@ -1375,8 +1644,8 @@ export class TimeTrackingEngine extends EventEmitter {
     }
     // Seen here, so the next sync does not tell the same change again.
     const owner = claim.outcome === 'taken' ? TaskOwnership.OTHER : TaskOwnership.MINE;
-    this._trackedOwnership = { sessionId: session.sessionId, owner };
-    if (this._currentSession?.sessionId === session.sessionId) this.notifyListeners();
+    this._trackedOwnership.set(session.sessionId, owner);
+    if (this.storedSession(session.sessionId)) this.notifyListeners();
   }
 
   private reportClaim(report: TaskClaimReport): void {
@@ -1503,7 +1772,7 @@ export class TimeTrackingEngine extends EventEmitter {
    * assigned interruption's row is -- unless the open session is on it.
    */
   public retireAdHocTaskIfUnused(taskId: string): void {
-    if (!isAdHocTaskId(taskId) || this.sessionView()?.taskId === taskId) return;
+    if (!isAdHocTaskId(taskId) || this.getOpenSessions().some(session => session.taskId === taskId)) return;
     if (this._worklogRepo.countWorklogsOf(taskId) > 0) return;
     retireTasks(this._taskRepo.getConnection().getDb(), 'id = ?', [taskId]);
   }
@@ -1546,48 +1815,52 @@ export class TimeTrackingEngine extends EventEmitter {
   /// <summary>
   /// Pauses the current active session. `reason` says why (migration 15):
   /// the user, or Lunch and Away, which ask "Back at your desk?" after.
+  /// `sessionId` pauses another open task than the main one.
   /// </summary>
-  public pauseSession(reason: PauseReason = 'user'): ActiveSessionDTO {
+  public pauseSession(reason: PauseReason = 'user', sessionId?: string): ActiveSessionDTO {
     // An interruption pauses as a task does (2026-11-16). It used to have no
     // pause of its own -- pausing it was its Stop -- so one Pause meant
     // "pause" on a task and "end it" on an interruption.
-    const fragment = this._interruptions.getRunning();
+    const fragment = this.addressedFragment(sessionId);
     if (fragment) {
       if (fragment.pausedAtUtc) throw new Error('No active tracking session available to pause');
       this._interruptions.pause(fragment.id, new Date().toISOString());
-      this.stopTickLoop();
+      this.followTicks();
       this.notifyListeners();
       return this.getCurrentSession()!;
     }
-    const active = this.sessionView();
+    const active = this.sessionView(sessionId);
     if (!active || active.status !== 'TRACKING') {
       throw new Error('No active tracking session available to pause');
     }
 
-    const nowIso = new Date().toISOString();
-    this._sessionRepo.updateStatus(active.sessionId, 'PAUSED', active.totalPausedSeconds, nowIso);
-    this._sessionRepo.recordPauseInterval(active.sessionId, nowIso, undefined, reason);
+    // The user was back at work: what a past break still holds is paused for
+    // good, and resuming this task does not bring it back.
+    if (reason === 'user' && !sessionId) this.leaveOthersPaused(BREAK_REASONS);
+    this.pauseFrom(active, new Date().toISOString(), reason);
 
     this._currentSession = this._sessionRepo.getActiveSession();
-    this.stopTickLoop();
+    this.followTicks();
     this.notifyListeners();
 
-    return this._currentSession!;
+    return this.storedSession(active.sessionId)!;
   }
 
   /// <summary>
   /// Resumes a paused session -- as of `fromUtc` when given, so the time
   /// since is work: "Back at your desk?" counts from the break's end. Never
-  /// before the pause began.
+  /// before the pause began. Naming no session, the user is back: every task
+  /// a break held runs again with it.
   /// </summary>
   /// <exception cref="ArgumentException">`fromUtc` unreadable or in the future.</exception>
-  public resumeSession(fromUtc?: string): ActiveSessionDTO {
+  public resumeSession(fromUtc?: string, options: ResumeOptions = {}): ActiveSessionDTO {
     const nowMs = Date.now();
     const fromMs = fromUtc === undefined ? nowMs : Date.parse(fromUtc);
     if (!Number.isFinite(fromMs) || fromMs > nowMs) {
       throw new ArgumentException(`A session resumes at an instant up to now, not at ${String(fromUtc)}.`, 'fromUtc');
     }
-    const fragment = this._interruptions.getRunning();
+    const fragment = this.addressedFragment(options.sessionId);
+    if (!fragment && this._interruptions.getRunning()) throw new ArgumentException(END_THE_INTERRUPTION_FIRST, 'options');
     if (fragment) {
       if (!fragment.pausedAtUtc) throw new Error('No paused session available to resume');
       this._interruptions.resume(fragment.id, new Date().toISOString());
@@ -1595,7 +1868,7 @@ export class TimeTrackingEngine extends EventEmitter {
       this.notifyListeners();
       return this.getCurrentSession()!;
     }
-    const active = this.sessionView();
+    const active = this.sessionView(options.sessionId);
     if (!active || active.status !== 'PAUSED' || !active.lastPauseStartUtc) {
       throw new Error('No paused session available to resume');
     }
@@ -1618,12 +1891,14 @@ export class TimeTrackingEngine extends EventEmitter {
     if (!this._sessionRepo.closeLatestPause(active.sessionId, resumedAtUtc)) {
       this._sessionRepo.recordPauseInterval(active.sessionId, active.lastPauseStartUtc, resumedAtUtc);
     }
+    this._leftPaused.delete(active.sessionId);
+    if (options.withHeld ?? !options.sessionId) this.resumeHeld(resumedAtMs);
 
     this._currentSession = this._sessionRepo.getActiveSession();
     this.startTickLoop();
     this.notifyListeners();
 
-    return this._currentSession!;
+    return this.storedSession(active.sessionId)!;
   }
 
   /**
@@ -1637,10 +1912,10 @@ export class TimeTrackingEngine extends EventEmitter {
    *
    * @throws ArgumentException for an instant before the start or in the future.
    */
-  public pauseSessionAt(pausedAtUtc: string): ActiveSessionDTO {
+  public pauseSessionAt(pausedAtUtc: string, sessionId?: string): ActiveSessionDTO {
     // Left running overnight: it ends at the user's last activity.
-    if (this._interruptions.getRunning()) return this.stopInterruption(pausedAtUtc) ?? this.getCurrentSession()!;
-    const active = this.sessionView();
+    if (this.addressedFragment(sessionId)) return this.stopInterruption(pausedAtUtc) ?? this.getCurrentSession()!;
+    const active = this.sessionView(sessionId);
     if (!active || active.status !== 'TRACKING') {
       throw new Error('No active tracking session available to pause');
     }
@@ -1654,18 +1929,18 @@ export class TimeTrackingEngine extends EventEmitter {
 
     this._sessionRepo.updateStatus(active.sessionId, 'PAUSED', active.totalPausedSeconds, new Date(at).toISOString());
     this._currentSession = this._sessionRepo.getActiveSession();
-    this.stopTickLoop();
+    this.followTicks();
     this.notifyListeners();
-    return this._currentSession!;
+    return this.storedSession(active.sessionId)!;
   }
 
   /**
-   * Why the open session is paused, or null when it is not paused or the
-   * pause predates reasons. The session held by an interruption answers
-   * `interruption`.
+   * Why an open session is paused -- the main one without an id -- or null
+   * when it is not paused or the pause predates reasons. A session held by an
+   * interruption answers `interruption`.
    */
-  public openPauseReason(): PauseReason | null {
-    const active = this._currentSession;
+  public openPauseReason(sessionId?: string): PauseReason | null {
+    const active = sessionId ? this.storedSession(sessionId) : this._currentSession;
     if (!active || active.status !== 'PAUSED') return null;
     return this._sessionRepo.getOpenPauseReason(active.sessionId);
   }
@@ -1677,8 +1952,8 @@ export class TimeTrackingEngine extends EventEmitter {
    * changes. For Lunch taking over the pause of the task an interruption
    * held, so "Back at your desk?" resumes it rather than Back.
    */
-  public relabelPause(reason: PauseReason): void {
-    const active = this._currentSession;
+  public relabelPause(reason: PauseReason, sessionId?: string): void {
+    const active = sessionId ? this.storedSession(sessionId) : this._currentSession;
     if (!active || active.status !== 'PAUSED' || this._interruptions.getRunning()) return;
     const nowIso = new Date().toISOString();
     if (this._sessionRepo.closeLatestPause(active.sessionId, nowIso)) {
@@ -1689,33 +1964,40 @@ export class TimeTrackingEngine extends EventEmitter {
   /**
    * Takes back the pause in progress as though it never happened: its whole
    * length counts as work. For the retroactive pause, when the user says they
-   * were working all along; it has no row to remove.
+   * were working all along; it has no row to remove. As for a resume, the
+   * pauses of the other tasks lunch held are taken back with it.
    */
-  public withdrawPause(): ActiveSessionDTO {
-    const active = this.sessionView();
+  public withdrawPause(options: ResumeOptions = {}): ActiveSessionDTO {
+    const active = this.sessionView(options.sessionId);
     if (!active || active.status !== 'PAUSED') {
       throw new Error('No paused session available to resume');
     }
-    // A pause with a row -- Lunch's, Away's -- goes with its row, or the
-    // split at the stop would still cut the worklog there.
-    if (active.lastPauseStartUtc) this._sessionRepo.deleteOpenPause(active.sessionId, active.lastPauseStartUtc);
-    // The stored total, without the live length of this pause.
-    const pausedSeconds = this._sessionRepo.getStoredPausedSeconds(active.sessionId);
-    this._sessionRepo.updateStatus(active.sessionId, 'TRACKING', pausedSeconds, undefined);
+    const others = options.withHeld ?? !options.sessionId
+      ? this.getHeldSessions('lunch').filter(session => session.sessionId !== active.sessionId)
+      : [];
+    for (const session of [active, ...others]) {
+      // A pause with a row -- Lunch's, Away's -- goes with its row, or the
+      // split at the stop would still cut the worklog there.
+      if (session.lastPauseStartUtc) this._sessionRepo.deleteOpenPause(session.sessionId, session.lastPauseStartUtc);
+      // The stored total, without the live length of this pause.
+      const pausedSeconds = this._sessionRepo.getStoredPausedSeconds(session.sessionId);
+      this._sessionRepo.updateStatus(session.sessionId, 'TRACKING', pausedSeconds, undefined);
+      this._leftPaused.delete(session.sessionId);
+    }
     this._currentSession = this._sessionRepo.getActiveSession();
     this.startTickLoop();
     this.notifyListeners();
-    return this._currentSession!;
+    return this.storedSession(active.sessionId)!;
   }
 
   /**
-   * The open session's finished pauses, oldest first. A session paused
+   * An open session's finished pauses, oldest first. A session paused
    * before resumes were recorded has open rows that are not its current
    * pause: their lengths are known only as a total, which is then placed at
    * the start -- right for any end after it, which is every end that matters.
    */
-  public getClosedPauses(): PauseIntervalDTO[] {
-    const active = this.sessionView();
+  public getClosedPauses(sessionId?: string): PauseIntervalDTO[] {
+    const active = this.sessionView(sessionId);
     if (!active) return [];
     const rows = this._sessionRepo.getPauseIntervals(active.sessionId);
     const last = rows[rows.length - 1];
@@ -1740,12 +2022,18 @@ export class TimeTrackingEngine extends EventEmitter {
    *
    * @throws ArgumentException for an end before the start or in the future.
    */
-  public stopSessionAt(endUtc: string, comment?: string, markDone?: boolean): { success: boolean; loggedSeconds: number } {
-    if (this._interruptions.getRunning()) {
+  public stopSessionAt(endUtc: string, comment?: string, markDone?: boolean, sessionId?: string): { success: boolean; loggedSeconds: number } {
+    if (this.addressedFragment(sessionId)) {
       this.stopInterruption(endUtc);
       return { success: true, loggedSeconds: 0 };
     }
-    const active = this.sessionView();
+    return this.endAt(sessionId, endUtc, comment, markDone);
+  }
+
+  private endAt(
+    sessionId: string | undefined, endUtc: string, comment?: string, markDone?: boolean, options: FinishOptions = {}
+  ): { success: boolean; loggedSeconds: number } {
+    const active = this.sessionView(sessionId);
     if (!active) return { success: false, loggedSeconds: 0 };
     const end = Date.parse(endUtc);
     if (!Number.isFinite(end) || end < Date.parse(active.startTimeUtc) || end > Date.now()) {
@@ -1758,7 +2046,7 @@ export class TimeTrackingEngine extends EventEmitter {
     const pauses = this.pausesUntilNow(active, false);
     const endIso = new Date(end).toISOString();
     const loggedSeconds = workedSecondsUntil(active.startTimeUtc, endIso, pauses);
-    return this.finishSession(active, loggedSeconds, endIso, pauses, comment, markDone);
+    return this.finishSession(active, loggedSeconds, endIso, pauses, comment, markDone, options);
   }
 
   /**
@@ -1768,7 +2056,7 @@ export class TimeTrackingEngine extends EventEmitter {
    * may lie after it, and then they worked on.
    */
   private pausesUntilNow(active: ActiveSessionDTO, withProvisional = true): PauseIntervalDTO[] {
-    const pauses = this.getClosedPauses();
+    const pauses = this.getClosedPauses(active.sessionId);
     if (active.status !== 'PAUSED') return pauses;
     const rows = this._sessionRepo.getPauseIntervals(active.sessionId);
     const last = rows[rows.length - 1];
@@ -1782,11 +2070,11 @@ export class TimeTrackingEngine extends EventEmitter {
   }
 
   /**
-   * The open session's time per local day, were it stopped now: what the
+   * An open session's time per local day, were it stopped now: what the
    * window shows before a stop across midnight files it under two days.
    */
-  public getSessionDays(): DayShare[] {
-    const active = this.sessionView();
+  public getSessionDays(sessionId?: string): DayShare[] {
+    const active = this.sessionView(sessionId);
     if (!active) return [];
     return workedSecondsByLocalDay(active.startTimeUtc, new Date().toISOString(), this.pausesUntilNow(active), active.elapsedSeconds);
   }
@@ -1799,27 +2087,28 @@ export class TimeTrackingEngine extends EventEmitter {
    * and sent it to the provider like any stop. Every caller asks the user to
    * confirm first; hours thrown away by a stray click do not come back.
    */
-  public discardSession(): { success: boolean; discardedSeconds: number } {
-    if (this._interruptions.getRunning()) return this.discardInterruption();
-    const active = this.sessionView();
+  public discardSession(sessionId?: string): { success: boolean; discardedSeconds: number } {
+    if (this.addressedFragment(sessionId)) return this.discardInterruption();
+    const active = this.sessionView(sessionId);
     if (!active) return { success: false, discardedSeconds: 0 };
 
-    this.stopTickLoop();
     // A glance moves nothing: what waited for the timing is dropped.
-    this._sideEffects.cancel();
+    this._sideEffects.cancel(active.sessionId);
     this._sessionRepo.updateStatus(active.sessionId, 'COMPLETED', active.totalPausedSeconds);
     console.log(
       `[TimeTrackingEngine] Session ${active.sessionId} on ${active.taskKey} discarded: ` +
         `${active.elapsedSeconds}s neither logged nor sent.`
     );
 
-    this._currentSession = null;
+    this.followMain(active.sessionId);
+    this.followTicks();
     this.notifyListeners();
     return { success: true, discardedSeconds: active.elapsedSeconds };
   }
 
   /// <summary>
-  /// Stops and finalizes the active session, logging elapsed time and creating offline sync queue entry.
+  /// Stops and finalizes a session, logging elapsed time and creating offline sync queue entry: the main
+  /// one, or the one `options.sessionId` names. The others run on.
   /// </summary>
   public stopSession(
     comment?: string,
@@ -1830,32 +2119,67 @@ export class TimeTrackingEngine extends EventEmitter {
     // placed afterwards. The session it held runs again -- Stop is how an
     // interruption ends, as a task's does (2026-11-16); it used to stay
     // paused, and "Back to MG-12?" was asked.
-    if (this._interruptions.getRunning()) {
+    if (this.addressedFragment(options.sessionId)) {
       this.endAndGoBack(0, 'stop-back');
       return { success: true, loggedSeconds: 0 };
     }
-    const active = this.sessionView();
+    return this.endNow(options.sessionId, comment, markDone, options);
+  }
+
+  /**
+   * Ends every open session, running or paused, each logged on its own: End
+   * my day. Together or not at all, and told once.
+   *
+   * @throws ArgumentException during an interruption, which the caller ends first.
+   */
+  public stopEverySession(comment?: string): { success: boolean; loggedSeconds: number } {
+    if (this._interruptions.getRunning()) throw new ArgumentException(END_THE_INTERRUPTION_FIRST, 'comment');
+    const open = this.getOpenSessions();
+    if (open.length <= 1) return this.endNow(undefined, comment);
+    let loggedSeconds = 0;
+    try {
+      this._sessionRepo.getConnection().getDb().transaction(() => {
+        // The main one last, so none of the others becomes it in between.
+        for (const session of [...open.slice(1), open[0]]) {
+          loggedSeconds += this.endNow(session.sessionId, comment, undefined, { quiet: true }).loggedSeconds;
+        }
+      })();
+    } finally {
+      this._currentSession = this._sessionRepo.getActiveSession();
+      this.followTicks();
+    }
+    this.notifyListeners();
+    return { success: true, loggedSeconds };
+  }
+
+  private endNow(
+    sessionId: string | undefined, comment?: string, markDone?: boolean, options: FinishOptions = {}
+  ): { success: boolean; loggedSeconds: number } {
+    const active = this.sessionView(sessionId);
     if (!active) return { success: false, loggedSeconds: 0 };
     return this.finishSession(active, active.elapsedSeconds, new Date().toISOString(), this.pausesUntilNow(active), comment, markDone, options);
   }
 
   /**
-   * Takes up a session an undo has just put back (`UndoService`): the rows
+   * Takes up the sessions an undo has just put back (`UndoService`): the rows
    * are the restore point's work, this only makes the engine follow them --
-   * the tick, and every listener told the session runs again.
+   * the tick, and every listener told the session runs again. `mainId` is the
+   * session put back that was the main one: another took its place meanwhile.
    */
-  public resumeAfterUndo(): ActiveSessionDTO | null {
+  public resumeAfterUndo(mainId?: string): ActiveSessionDTO | null {
+    if (mainId) this._sessionRepo.setMain(mainId);
     this._currentSession = this._sessionRepo.getActiveSession();
     if (this._currentSession || this._interruptions.getRunning()) this.startTickLoop();
     this.notifyListeners();
     // A stop inside the wait cancelled the take-up; the session runs on, so
     // it waits again. One timed past the wait was taken up already.
-    const reopened = this.sessionView();
-    if (reopened && !reopened.isAdHoc && !isAdHocTaskId(reopened.taskId)
-      && reopened.elapsedSeconds < this._startSideEffects().afterSeconds) {
-      this.scheduleTakeUp(reopened, reopened.taskId, reopened.providerId);
+    for (const reopened of this.getOpenSessions()) {
+      if (!reopened.isAdHoc && !isAdHocTaskId(reopened.taskId) && !this._sideEffects.isWaiting(reopened.sessionId)
+        && reopened.elapsedSeconds < this._startSideEffects().afterSeconds) {
+        this.scheduleTakeUp(reopened, reopened.taskId, reopened.providerId);
+      }
     }
-    return reopened;
+    return this.sessionView();
   }
 
   /**
@@ -1871,11 +2195,10 @@ export class TimeTrackingEngine extends EventEmitter {
     pauses: readonly PauseIntervalDTO[],
     comment?: string,
     markDone?: boolean,
-    options: StopOptions = {}
+    options: FinishOptions = {}
   ): { success: boolean; loggedSeconds: number } {
-    this.stopTickLoop();
     // A glance moves nothing: what waited for the timing is dropped.
-    this._sideEffects.cancel();
+    this._sideEffects.cancel(active.sessionId);
 
     // The id as well as the flag: a session started before ad-hoc was read
     // from the id may carry `isAdHoc = false` on an ad-hoc row.
@@ -1938,8 +2261,9 @@ export class TimeTrackingEngine extends EventEmitter {
     // running returns at once, and `claimSyncItem` is atomic.
     this._syncWorker.dispatchAfterHold();
 
-    this._currentSession = null;
-    this.notifyListeners();
+    this.followMain(active.sessionId);
+    this.followTicks();
+    if (!options.quiet) this.notifyListeners();
 
     return { success: true, loggedSeconds };
   }
@@ -1992,7 +2316,8 @@ export class TimeTrackingEngine extends EventEmitter {
         durationSeconds: piece.durationSeconds,
         startedAtUtc: piece.startedAtUtc,
         comment: comment,
-        createdAtUtc: nowIso
+        createdAtUtc: nowIso,
+        pauses: pausesInside(piece, pauses)
       });
       return { ...piece, worklogId: id };
     });

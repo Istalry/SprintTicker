@@ -341,6 +341,29 @@ back and `stopSessionAt` can log past it. Pauses from before resumes were
 recorded are known only as a total, which `getClosedPauses` places at the
 start.
 
+**Several tasks can be timed at once** (2026-12-30), one open session per
+task. One of them is the **main** one: the last started, or the one chosen
+with `setMainSession`, kept in `active_sessions.main_rank` so a restart
+remembers it. `getCurrentSession()` answers the main one (or the running
+interruption), `getOpenSessions()` all of them, the main one first, and a
+command that names no session acts on the main one. So a surface that knows
+one session works unchanged; the others are reached by session id
+(`pauseSession(reason, id)`, `stopSession(…, { sessionId })`). Nothing in the
+window, the bar, the deck or the command line does so yet. The rules:
+
+- **A normal start replaces only the main task.** `startTask(…, { alongside:
+  true })` replaces none. A task already open goes on, resumed if it was
+  paused; it never gets a second timer.
+- **A paused main task stays the main one.** When the main one ends, a task
+  still running takes its place before a paused one (`followMain`).
+- **A break holds every running task**, by the reason of its pause
+  (`interruption`, `lunch`), and coming back brings back those and no other
+  (`getHeldSessions`): Back, Resume without a name, or a start. "Not now"
+  leaves them paused for good (`releaseHolds`). Starting alongside is refused
+  during an interruption, as every start there is.
+- **The tick runs while anything runs**, and is told only while the session
+  shown moves: with the main task paused, nothing on screen changes.
+
 A worklog belongs to the day it began (`started_at_utc`), as Jira's `started`
 and OpenProject's `spentOn` file it; History and the end-of-day summary
 used to file it on its stop. So a session never ends as a worklog across local
@@ -444,7 +467,12 @@ queue row has moved since (claimed, sent, an attempt counted), so what
 reached the provider is never taken back here only. A Done transition waits
 with the stop (`StopOptions.holdRemote`) and runs when the action is final:
 the window ends, another action is offered, or the app quits. Starting a
-session makes a held stop final, since undoing it would open a second one.
+session makes a held stop final (`finalizeUndoOnStart`): the user has moved
+on. The tasks still running beside the one stopped are not new ones -- the
+action names them (`UndoableAction.leavesOpen`), since the engine's listeners
+hear a tick of theirs every second. End my day stops every open session in
+one transaction (`stopEverySession`), paused ones too, and one Undo reopens
+them all.
 The bar's own STOP and DROP are not undoable yet (P14).
 
 **A start moves the task only once it was timed** (S20). In Progress
@@ -453,9 +481,9 @@ The bar's own STOP and DROP are not undoable yet (P14).
 same. Now the engine hands them to a `SideEffectScheduler`, which runs them
 once the session's `elapsedSeconds` -- pauses left out -- reaches
 `start_side_effects.afterSeconds` (120 by default, read at each tick, so
-Settings applies at once). A stop, a discard or a switch cancels them; the
-scheduler checks the session id on every tick, so a run never lands on the
-next session. Turned off (`enabled: false`) nothing runs. A stop undone
+Settings applies at once). Each open session has its own wait, by its id: a
+stop, a discard or a switch cancels only its own, and a run never lands on
+the next session. Turned off (`enabled: false`) nothing runs. A stop undone
 before its time reschedules the rest.
 
 **Done goes to the project's own state.** `done_state_by_project` keeps an
@@ -473,10 +501,25 @@ first, lower id on a tie, ends after the other begins, another session), and
 the worklog reads `held-overlap` with the other entry's key. Correcting
 either releases it at the next pass. Entries already sent stay sent, and
 their corrections go; the window warns before saving a correction that
-would overlap.
+would overlap. Two entries that share minutes are not held when:
+- they are of two tasks the user started alongside each other:
+  `linkWithOpen` records each new session with every other one open
+  (`session_links`), and the entries of both keep their session's id through
+  corrections, splits and moves. Moved onto one task they are held again,
+  the earlier one if the later was sent already;
+- one was worked inside the other's pause, as a placed interruption is.
+  `worklogs.pauses` says when an entry was really worked, and the queue's SQL
+  asks `shared/worked-time.ts` through the function `share_work`.
 
-**The tracked task survives the prune.** The engine names it
-(`protectTasks`), and a sync that no longer finds it -- reassigned, closed or
+**A day counts each hour once.** `workTimeSeconds` in
+`shared/worked-time.ts` merges the stretches worked, pauses left out, and
+every total of a day or a week uses it: Today, History, Check my week, End my
+day, the notice of a closed week and the agent's. The tasks still open
+come with the current session (`ActiveSessionDTO.openWork`). The time of a
+task, a project and the provider's row stay sums of entries.
+
+**A tracked task survives the prune.** The engine names every one with an
+open session (`protectTasks`), and a sync that no longer finds it -- reassigned, closed or
 moved -- keeps it and its project, records it as unlisted, and tells the
 engine, which re-sends the session with `taskUnlisted`. A task reassigned
 while it stays in progress is still found, as a teammate's: its ownership
@@ -494,7 +537,7 @@ ends retires it as usual. Why it left (`getTaskStanding`, `taskLeftBecause`)
 is asked at every sync while it is unlisted, and the session re-sent only
 when the answer changes: asked once, a task reassigned and then closed kept
 "reassigned", and FINISH sent its transition to a closed work package.
-Between syncs the engine reads the task being timed once a minute
+Between syncs the engine reads each task being timed once a minute
 (`checkStandingEveryMinute`, on its tick; `TASK_STANDING_CHECK_MS`) through
 `OfflineSyncWorker.checkStanding`: a task closed or gone joins the unlisted
 set with its reason, an open one has its owner written to its row
@@ -959,11 +1002,15 @@ session drops the entry. The restart is queued as a microtask, because it is
 made from the engine's listener: started there, the listeners after this one
 would still be handed the ended session, and the renderer would draw the idle
 clock over the restarted task. A stand-up stopped by lunch hands lunch the task
-before it, not the meeting.
+before it, not the meeting. With several tasks running, it stops them all and
+starts them again together; those that left the user's lists are asked about in
+one question.
 
 The stand-up keeps that mechanism, the **set-aside**: one `set_aside`
 setting holding the task to bring back, the session whose end brings it back
-(`endsWith`), and why (`after`). `switchSettingAside` starts the next session
+(`endsWith`), and why (`after`); `also` lists the tasks that ran beside it.
+Lunch's entry (`lunch_resume`) has the same shape: one question, whose answer
+is for every task it paused. `switchSettingAside` starts the next session
 and stores the one it replaced; it restarts the task itself unless it left
 the user's lists. An entry stored by an interruption of the model before
 (`after: 'interruption'`) is still honoured, and asks.
@@ -971,8 +1018,8 @@ the user's lists. An entry stored by an interruption of the model before
 **Interruptions are fragments, not sessions** (redesign P6, migration 15).
 Interrupt (`ContextScheduleService.interrupt(source, at?)`, which the window,
 the mini timer, the tray, the bar, the deck and the shortcut all reach)
-calls `engine.startInterruption`: the session open, tracking or paused, is
-**held** -- paused with a `paused_intervals` row of reason `interruption`,
+calls `engine.startInterruption`: every session tracking, and the main one
+even when paused, is **held** -- paused with a `paused_intervals` row of reason `interruption`,
 never stopped, nothing logged or sent -- and a row opens in `interruptions`,
 naming the held session and whether it was already paused. One fragment
 runs at a time, by a partial unique index as for sessions. **Another**
@@ -1172,7 +1219,10 @@ P10c) it also looks for a session the app was closed under the same day: a
 running session whose last activity was `FORGOTTEN_MIN_GAP_MS` ago or more is
 paused there and asked with `cause: 'closed'`, whoever is at the machine,
 since nothing watched the presence meanwhile. The minute samples never ask
-about a same-day gap: with the app running, that is a meeting. The service listens to the engine:
+about a same-day gap: with the app running, that is a meeting. Several tasks
+left running are each paused and each asked about, one question at a time, the
+main one first; the setting then holds a list, and an answer reaches its own
+session by id. The service listens to the engine:
 anything else done to the session answers the question. Its bar listener is prepended to
 the driver's `input` event, ahead of `InputDecoder`'s, so a first press that
 resumes the session does not hide that it was left running.
@@ -1298,11 +1348,12 @@ testing runs against your actual worklogs.
 | :--- | :--- |
 | `projects` | Cached projects, with `provider_id`: the provider's own id, `sprintticker` for a project made in the app -- which the sync never deletes -- or `local`, the old default, meaning not known. Keys need not be unique |
 | `tasks` | Cached tasks: `status` is `todo` / `in_progress` / `done`; `priority_rank` is 0 (most urgent) to 4, or NULL; `archived_at_utc` set on a task that left the lists but has worklogs; `description` is the start of the provider's, as plain text; `ownership` is `mine`, `unassigned` or `other`, with `assignee_name` on a teammate's (migration 12); `unsorted` is 1 on an interruption's ad-hoc task until it is named or its time moved (migration 13). An ad-hoc task's `key` is its own, MISC-n after the setting's start; migration 19 numbered those that shared the setting itself, in the order made, and the open session's copy with them |
-| `active_sessions` | Every session — `TRACKING` / `PAUSED` / `COMPLETED`. At most one is open (`TRACKING` or `PAUSED`), by a partial unique index. `provider_id` is where its time goes, read from its project when it starts. `previous_task_id` is the task of the session `startTask` stopped to start it (migration 14). `note` is the note it was started with, its entry's comment (migration 18). Recent tasks are read from here, with no table of their own |
+| `active_sessions` | Every session — `TRACKING` / `PAUSED` / `COMPLETED`. Several can be open (`TRACKING` or `PAUSED`), at most one per task, by a partial unique index; `main_rank` orders them, the highest being the main one (migration 20). `provider_id` is where its time goes, read from its project when it starts. `previous_task_id` is the task of the session `startTask` stopped to start it (migration 14). `note` is the note it was started with, its entry's comment (migration 18). Recent tasks are read from here, with no table of their own |
 | `task_stars` | Starred tasks, keyed by `provider_id` and `task_key` so a star survives the task being retired and fetched again under a new id; an ad-hoc task is keyed by its id under `adhoc`, since every ad-hoc task showed the same key until migration 19. `task_id` is the row last seen (migration 14) |
 | `paused_intervals` | Each pause, FK to the session, `ON DELETE CASCADE`; `reason` is `user`, `interruption`, `lunch` or `away` (migration 15) |
 | `interruptions` | The interruption fragments (migration 15): span, `name`, `source`, the session it held (`interrupted_session_id`, `interrupted_was_paused`), the fragment before it in its run (`after_id`), and its fate -- `placed_task_id` and `placed_worklog_id`, `kept_off`, or `discarded_at_utc`. `legacy_worklog_id` names the worklog of an interruption of the model before. `paused_at_utc` and `paused_seconds` (migration 17) are its pauses, left out of its time. At most one has no end |
-| `worklogs` | Local record of tracked time. Written even when the remote refuses it. `task_id` is a FK to `tasks` |
+| `worklogs` | Local record of tracked time. Written even when the remote refuses it. `task_id` is a FK to `tasks`; `pauses` is the pauses inside it as JSON, left out of its length (migration 21) |
+| `session_links` | The sessions that ran alongside each other, one row each way (migration 21): their entries may overlap and still be sent. No FK, since an interruption's time carries its fragment's id |
 | `worklog_sync_queue` | Outbound worklogs: `PENDING` / `SYNCING` / `SYNCED` / `FAILED`, with backoff and `last_error`. Each row names the `worklog_id` it sends, its `operation` (`CREATE` today), and once sent the provider's `remote_worklog_id`. `refused_at_utc` (migration 16) marks a FAILED send the provider refused for good, never requeued |
 | `settings` | Key/value, JSON: provider configuration, and the redesigned flows' settings -- the start's side effects, Done per project, the prompts' delays, the shortcuts, close to tray, the stand-up's task -- each read through a reader in `shared/flow-settings.ts` that answers a whole, valid value whatever is stored |
 
@@ -1376,12 +1427,24 @@ Migrations are versioned and forward-only (`src/main/db/migrations.ts`):
     No row is rewritten; every fragment so far has no pause.
 18. `session-note` — `active_sessions.note`: the note work of the user's
     own was started with. Null for every session before it.
+19. `own-work-keys` — numbers the ad-hoc tasks that shared one key, in the
+    order made, and the open session's copy with them.
+20. `several-open-sessions` — the one-open-session index of migration 6 goes;
+    a partial unique index allows one open session **per task** instead, and
+    `active_sessions.main_rank` says which is the main one. No row is
+    rewritten: the session open before is the only one, so it is the main one.
+    A build before this one refuses the database.
+21. `worked-together` — `session_links`, and `worklogs.pauses`, read back for
+    the entries already there from their session's `paused_intervals`. An
+    entry that would then end after it was written, one made longer by hand,
+    is left without. No time changes.
 
 **A migration is checked on a copy of real data before it ships.**
 `pnpm db:check-migration` copies the database, migrates the copy and compares
 counts either side (`db/migration-check.ts`): every worklog and every second
 kept, apart from worklogs written for recovered sessions; every orphaned task id
-given a task; at most one open session; no foreign key violation; no row of
+given a task; no open session lost, except one closed and recovered, and at
+most one of them before version 20; no foreign key violation; no row of
 the provider queue lost, no project lost. It also reports how many queued sends are tied to
 their worklog. The rules
 name no migration, so a new one is held to them unchanged. The tests prove the

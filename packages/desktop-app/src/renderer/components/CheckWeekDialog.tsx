@@ -4,6 +4,7 @@ import type { ScheduleSettingsDTO, WeekChangeDTO, WorklogDTO } from '../../share
 import { addLocalDays, localDateKey } from '../../shared/local-date';
 import { checkWeek, describeWeekCheck, WeekIssue } from '../../shared/week-issues';
 import type { Span } from '../../shared/day-gaps';
+import { workTimeSeconds } from '../../shared/worked-time';
 import { formatDayRange, formatHoursMinutes, formatWeekday, ipcErrorMessage } from '../utils/formatters';
 import { useInterruptionsToPlace } from './InterruptionsToPlace';
 import { PlaceInterruptionsDialog } from './PlaceInterruptionsDialog';
@@ -95,7 +96,7 @@ export const CheckWeekDialog: React.FC<CheckWeekDialogProps> = ({ monday, onClos
       clock: ms => formatHoursMinutes(new Date(ms))
     })
     : null;
-  const logged = read ? read.entries.reduce((sum, e) => sum + e.durationSeconds, 0) : 0;
+  const logged = read ? workTimeSeconds(read.entries) : 0;
   // Monday to Friday, or to the weekend's last day with time, as the sheet shows it.
   const worked = new Set(read?.entries.map(e => localDateKey(new Date(e.startedAtUtc))) ?? []);
   const lastShown = [6, 5].map(i => dayKeys[i]).find(key => worked.has(key)) ?? dayKeys[4];

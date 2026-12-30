@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Ready to time several tasks at once.** SprintTicker can now keep several
+  tasks timing together, each with its own time. Nothing in the app starts a
+  second one yet, so it works as before. The database is updated once, and
+  2.1.0 cannot open it afterwards.
+- **A day counts each hour once.** Tasks timed together each keep their full
+  time, and all of it is sent; the total of a day or a week counts an hour
+  they share once. So does an overlap made by mistake: the total of such a
+  day is now smaller. The time of a task or a project stays the sum of its
+  entries.
+- **A short interruption no longer holds its own time back.** Five minutes
+  taken out of a task and placed on another used to read as overlapping that
+  task, and were not sent. Both entries now go.
+
 ## 2.1.0 — 2026-12-10
 
 ### Added

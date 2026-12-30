@@ -3,6 +3,7 @@ import { ScheduleSettingsDTO, WorklogDTO } from '../../shared/dtos';
 import { draggedEntry } from '../../shared/calendar';
 import { dayGaps, gapSeconds, Span, spanOf, workingWindow } from '../../shared/day-gaps';
 import type { WorklogCorrectionDTO } from '../../shared/worklog-correction';
+import { workTimeSeconds } from '../../shared/worked-time';
 import { formatHoursAndMinutes, formatHoursMinutes } from '../utils/formatters';
 import { describeTimes, PointerDrag, stepOf, useEntryCorrection, useEntryNudge, usePointerDrag } from '../hooks/useEntryEditing';
 import { EntryAction } from './EntryActions';
@@ -91,7 +92,7 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
   const minutesOf = (drag: PointerDrag) => (drag.box.width > 0 ? (drag.dx / drag.box.width) * (length / 60_000) : 0);
 
   const gaps = window ? dayGaps(window, covered, untilMs) : [];
-  const logged = entries.reduce((sum, entry) => sum + entry.durationSeconds, 0);
+  const logged = workTimeSeconds(entries);
   const ticks = [fromMs];
   const firstHour = new Date(fromMs);
   firstHour.setMinutes(0, 0, 0);

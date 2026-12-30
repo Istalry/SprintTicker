@@ -1,12 +1,17 @@
 import type { WorklogDTO } from './dtos';
 import { localDateKey } from './local-date';
 import { formatHoursAndMinutes } from './time-format';
+import { workTimeSeconds } from './worked-time';
 
 /**
  * The week as a timesheet (S15, P9c): the time of each task on each day,
  * grouped by project, a Day row, the row of what the provider holds -- what
  * the user's manager sees -- and the time still to place. Pure and shared:
  * Check my week (P9d) reads the same figures.
+ *
+ * A day, and the week, count their work time: each hour once. A task, a
+ * project and the provider's row are sums, so tasks run together add up to
+ * more than their day.
  */
 
 /** Ad-hoc work and tasks whose project row is gone are grouped under this. */
@@ -32,6 +37,7 @@ export interface WeekProject {
 
 export interface WeekDay {
   dateKey: string;
+  /** The day's work time: each hour once. */
   seconds: number;
   /** What the provider holds of the day: its last answered sends. */
   providerSeconds: number;
@@ -48,6 +54,7 @@ export interface WeekSheet {
   days: WeekDay[];
   /** The most time first. */
   projects: WeekProject[];
+  /** The work time of the days, added up. */
   total: number;
   providerTotal: number;
   toPlaceTotal: number;
@@ -66,6 +73,7 @@ export function buildWeekSheet(dayKeys: readonly string[], entries: readonly Wor
   const days: WeekDay[] = dayKeys.map(dateKey => ({
     dateKey, seconds: 0, providerSeconds: 0, toPlaceSeconds: 0, heldSeconds: 0, waitingSeconds: 0, failedSeconds: 0, corrections: 0
   }));
+  const entriesOf: WorklogDTO[][] = dayKeys.map(() => []);
   const projects = new Map<string, WeekProject & { byTask: Map<string, WeekTaskRow> }>();
 
   for (const entry of entries) {
@@ -73,7 +81,7 @@ export function buildWeekSheet(dayKeys: readonly string[], entries: readonly Wor
     if (i === undefined) continue;
     const day = days[i];
     const seconds = entry.durationSeconds;
-    day.seconds += seconds;
+    entriesOf[i].push(entry);
     day.providerSeconds += entry.providerSeconds ?? 0;
     if (entry.syncState === 'held-overlap') day.heldSeconds += seconds;
     if (entry.syncState === 'pending') day.waitingSeconds += seconds;
@@ -96,6 +104,7 @@ export function buildWeekSheet(dayKeys: readonly string[], entries: readonly Wor
     task.perDay[i] += seconds;
     task.total += seconds;
   }
+  days.forEach((day, i) => { day.seconds = workTimeSeconds(entriesOf[i]); });
   for (const item of toPlace) {
     const i = index.get(dayOf(item.startedAtUtc));
     if (i !== undefined) days[i].toPlaceSeconds += item.durationSeconds;

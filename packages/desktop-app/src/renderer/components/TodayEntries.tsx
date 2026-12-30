@@ -12,6 +12,7 @@ import { useInterruptionsToPlace } from './InterruptionsToPlace';
 import { EntriesHead, EntryRow, ENTRY_CELL } from './EntryRow';
 import { AddTimeDialog, AddTimeStart } from './AddTimeDialog';
 import { groupEntriesByTask } from '../../shared/entry-groups';
+import { openWorkOf, workTimeSeconds } from '../../shared/worked-time';
 
 /** Entries shown before "+ N more · show all": a heavy day stays one screen. */
 export const TODAY_ENTRIES_SHOWN = 5;
@@ -42,14 +43,13 @@ export const TodayEntries: React.FC<{ session: ActiveSessionDTO | null; worklogs
   const waiting = useInterruptionsToPlace();
 
   const today = localDateKey();
-  const toPlaceSeconds = waiting
-    .filter(item => localDateKey(new Date(item.startedAtUtc)) === today)
+  const waitingToday = waiting.filter(item => localDateKey(new Date(item.startedAtUtc)) === today);
+  const toPlaceSeconds = waitingToday
     .reduce((sum, item) => sum + item.durationSeconds, 0);
-  const loggedSeconds = worklogs.reduce((sum, log) => sum + log.durationSeconds, 0);
   const sentSeconds = worklogs.filter(log => log.syncState === 'sent').reduce((sum, log) => sum + log.durationSeconds, 0);
-  // During an interruption the session is the fragment; the task it holds
-  // still counts (C6).
-  const totalSeconds = loggedSeconds + (session?.elapsedSeconds ?? 0) + (session?.interruption?.heldElapsedSeconds ?? 0) + toPlaceSeconds;
+  // The work time: each hour once. During an interruption the session is the
+  // fragment; the tasks it holds still count (C6), as every open one does.
+  const totalSeconds = workTimeSeconds([...worklogs, ...waitingToday, ...openWorkOf(session)]);
 
   // Oldest first, but a long day folds its *earliest* entries: the latest
   // are the ones the user just made and is likely to correct.

@@ -1,6 +1,7 @@
 import type { WorklogSyncState } from './worklog-correction';
 import type { TaskOwnershipValue } from './task-ownership';
 import type { RunningInterruptionDTO } from './interruption';
+import type { OpenWork } from './worked-time';
 /**
  * Data Transfer Objects (DTOs) for the IPC bridge and the local webhook endpoints.
  */
@@ -28,6 +29,12 @@ export interface ActiveSessionDTO {
   totalPausedSeconds: number;
   elapsedSeconds: number; // Calculated on Main process
   lastPauseStartUtc?: string;
+  /**
+   * Every task open now and the interruption that runs, each as the entry it
+   * would make: what a day's work time counts besides the entries. Filled for
+   * the current session only.
+   */
+  openWork?: OpenWork[];
   /**
    * The provider the task came from, read from its project when the session
    * started; its time and status changes go there, whatever provider is
@@ -442,6 +449,12 @@ export interface ForgottenSessionResolutionDTO {
   action: ForgottenSessionAction;
   /** Required for `stop` and `restart`: between the start and now. */
   endUtc?: string;
+  /**
+   * The session the answer is about, from the review it answers. Several
+   * tasks left running are asked about in turn: an answer to a question no
+   * longer shown changes nothing. Without it, the one being asked.
+   */
+  sessionId?: string;
 }
 
 export type UserMode = 'WORK' | 'LUNCH' | 'AWAY';
@@ -550,6 +563,10 @@ export interface WorklogDTO {
   taskTitle?: string;
   /** Where it stands with its provider: sent, on its way, parked, or kept here only. */
   syncState?: WorklogSyncState;
+  /** The pauses inside it, which its length leaves out: with them, when it really ended. */
+  pauses?: PauseIntervalDTO[];
+  /** The sessions its own ran beside, started alongside each other: their entries may overlap. */
+  alongside?: string[];
   /** The key of the earlier entry this one overlaps, while that holds it back (`held-overlap`). */
   overlapsTaskKey?: string;
   /** Whether its task has a page on a provider to open (`hasTaskPage`). */

@@ -24,6 +24,12 @@ export interface UndoableAction {
    * "another session started", which makes a stop final.
    */
   resumes?: string;
+  /**
+   * Every session the action left open: the tasks timed beside the one it
+   * ended, and those it set running again. Any other session open later is a
+   * new one, which makes the action final (`finalizeUndoOnStart`).
+   */
+  leavesOpen?: readonly string[];
 }
 
 /** Timers, injected so a test steps through the window. */
@@ -95,6 +101,13 @@ export class UndoService {
   /** The session the action that can still be undone set running again, or null. */
   public currentResumes(): string | null {
     return this.current() ? this._current!.action.resumes ?? null : null;
+  }
+
+  /** The sessions the action that can still be undone left open, or set running again. */
+  public currentLeavesOpen(): readonly string[] {
+    if (!this.current()) return [];
+    const { leavesOpen = [], resumes } = this._current!.action;
+    return resumes ? [...leavesOpen, resumes] : leavesOpen;
   }
 
   /**

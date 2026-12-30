@@ -1,4 +1,5 @@
 import type { WorklogSyncState } from './worklog-correction';
+import { WorkedEntry, workTimeSeconds } from './worked-time';
 
 /**
  * A day's entries counted (S14, P9a): its total, each task's share, and where
@@ -8,11 +9,10 @@ import type { WorklogSyncState } from './worklog-correction';
  */
 
 /** What a day count reads of an entry. */
-export interface CountedEntry {
+export interface CountedEntry extends WorkedEntry {
   taskId: string;
   taskKey?: string;
   taskTitle?: string;
-  durationSeconds: number;
   syncState?: WorklogSyncState;
 }
 
@@ -24,6 +24,7 @@ export interface TaskShare {
 }
 
 export interface DaySummary {
+  /** The work time: each hour once. Tasks run together add up to more. */
   totalSeconds: number;
   entries: number;
   /** Each task once, the most time first; a tie keeps the order met. */
@@ -35,9 +36,7 @@ export const BREAKDOWN_SHOWN = 4;
 
 export function summarizeDay(entries: readonly CountedEntry[]): DaySummary {
   const byTask = new Map<string, TaskShare>();
-  let totalSeconds = 0;
   for (const entry of entries) {
-    totalSeconds += entry.durationSeconds;
     const share = byTask.get(entry.taskId);
     if (share) share.seconds += entry.durationSeconds;
     else {
@@ -50,7 +49,7 @@ export function summarizeDay(entries: readonly CountedEntry[]): DaySummary {
     }
   }
   const tasks = [...byTask.values()].sort((a, b) => b.seconds - a.seconds);
-  return { totalSeconds, entries: entries.length, tasks };
+  return { totalSeconds: workTimeSeconds(entries), entries: entries.length, tasks };
 }
 
 /** Where a day's sends stand, as a few words: "all sent", "all sent but 1 correction". */
@@ -74,8 +73,8 @@ export function describeSends(entries: readonly CountedEntry[]): string {
   return sent > 0 ? `all sent but ${unsent.join(', ')}` : unsent.join(', ');
 }
 
-/** What End my day reads of the session running, if any. */
-export interface RunningForEndOfDay {
+/** What End my day reads of each task still open, and of an interruption. */
+export interface RunningForEndOfDay extends Omit<WorkedEntry, 'durationSeconds'> {
   elapsedSeconds: number;
   /** An interruption: its time is placed, not sent. */
   interruption: boolean;
@@ -84,10 +83,11 @@ export interface RunningForEndOfDay {
 }
 
 export interface EndOfDayFigures {
+  /** The work time: each hour once, whatever ran in it. */
   loggedSeconds: number;
   /** What the provider holds of today: the last answered sends. */
   sentSeconds: number;
-  /** What ending the day sends: the session running, and the entries waiting or refused. */
+  /** What ending the day sends: every task open, and the entries waiting or refused. A sum, as the provider adds it up. */
   toSendSeconds: number;
   toPlaceSeconds: number;
 }
@@ -99,16 +99,18 @@ export interface EndOfDayFigures {
  */
 export function endOfDayFigures(
   entries: ReadonlyArray<CountedEntry & { providerSeconds?: number }>,
-  running: RunningForEndOfDay | null,
+  running: RunningForEndOfDay | readonly RunningForEndOfDay[] | null,
   waitingToPlaceSeconds: number
 ): EndOfDayFigures {
   const sum = (list: ReadonlyArray<{ durationSeconds: number }>) => list.reduce((total, e) => total + e.durationSeconds, 0);
-  const runningWork = running && !running.interruption ? running.elapsedSeconds : 0;
+  const open = (running === null ? [] : [running].flat() as RunningForEndOfDay[])
+    .map(({ elapsedSeconds, ...rest }) => ({ ...rest, durationSeconds: elapsedSeconds }));
+  const tasks = open.filter(work => !work.interruption);
   return {
-    loggedSeconds: sum(entries) + runningWork,
+    loggedSeconds: workTimeSeconds([...entries, ...tasks]),
     sentSeconds: entries.reduce((total, e) => total + (e.providerSeconds ?? 0), 0),
     toSendSeconds: sum(entries.filter(e => e.syncState === 'pending' || e.syncState === 'failed'))
-      + (running?.sendable && !running.interruption ? running.elapsedSeconds : 0),
-    toPlaceSeconds: waitingToPlaceSeconds + (running?.interruption ? running.elapsedSeconds : 0)
+      + sum(tasks.filter(work => work.sendable)),
+    toPlaceSeconds: waitingToPlaceSeconds + sum(open.filter(work => work.interruption))
   };
 }

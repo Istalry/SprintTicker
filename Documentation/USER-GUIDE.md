@@ -825,7 +825,14 @@ the ten seconds sends it at the next start.
 the error a timesheet reviewer finds first, so the later of two overlapping
 entries says **Waiting to send · overlaps PF-31** and is not sent until you correct
 one of them; then it goes. A correction that would make two entries overlap
-says so before you save it. Entries already sent stay as they are.
+says so before you save it. Entries already sent stay as they are. An
+interruption placed on another task overlaps nothing: its minutes are out of
+the task it interrupted, and both are sent.
+
+🕒 **A day counts each hour once.** When two entries share an hour, each task
+keeps its own time, and the total of the day and of the week counts that
+hour once. So the tasks of a day can add up to more than its total. Jira and
+OpenProject add up the entries themselves.
 
 ✏️ **Correct or delete an entry** with **Correct…** and **Delete…** in ⋯ on
 its row. A correction changes the duration, the start or the note. It

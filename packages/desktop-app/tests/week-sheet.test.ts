@@ -20,7 +20,8 @@ describe('buildWeekSheet', () => {
   it('Build_GroupedByProject_TasksAndProjectsMostFirst_EachDayAndTheTotal', () => {
     const sheet = buildWeekSheet(DAYS, [
       entry('1', 'PF-31', 'Pixel Forge', 2, 130),
-      entry('2', 'PF-2', 'Pixel Forge', 2, 40),
+      // After the first: a day counts the minutes two entries share once.
+      entry('2', 'PF-2', 'Pixel Forge', 2, 40, { startedAtUtc: at(2, 13) }),
       entry('3', 'PF-31', 'Pixel Forge', 5, 180),
       entry('4', 'MG-14', 'Moonlight Garden', 3, 60),
       entry('5', 'X', null, 6, 10, { syncState: 'local', providerSeconds: undefined })

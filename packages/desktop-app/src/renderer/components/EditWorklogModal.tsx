@@ -5,6 +5,7 @@ import { WorklogDTO } from '../../shared/dtos';
 import { checkWorklogCorrection, WORKLOG_COMMENT_MAX_CHARS, WorklogCorrectionDTO } from '../../shared/worklog-correction';
 import { formatHoursMinutes, formatDayAndTime, formatHoursAndMinutes, ipcErrorMessage } from '../utils/formatters';
 import { findOverlaps } from '../../shared/overlap';
+import { pausesAfterCorrection } from '../../shared/worked-time';
 import { ConfirmPanel } from './ConfirmPanel';
 import { closedWeekWarning, isInClosedWeek } from '../../shared/closed-week';
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
@@ -86,7 +87,7 @@ export const EditWorklogModal: React.FC<EditWorklogModalProps> = ({ worklog, mod
     <p role="note" className="text-[11px] text-accent-amber leading-relaxed">{closedWeekWarning(providerName)}</p>
   );
   // S16: warned before saving; saved anyway, the later entry waits.
-  const corrected = { ...worklog, durationSeconds, startedAtUtc: correction.startedAtUtc };
+  const corrected = { ...worklog, durationSeconds, startedAtUtc: correction.startedAtUtc, pauses: refusal ? [] : pausesAfterCorrection(worklog, correction) };
   const clash = refusal ? null : findOverlaps([corrected, ...sameDay.filter(other => other.id !== worklog.id)])
     .find(overlap => overlap.earlier.id === worklog.id || overlap.later.id === worklog.id) ?? null;
   const clashWith = clash ? (clash.earlier.id === worklog.id ? clash.later : clash.earlier) : null;

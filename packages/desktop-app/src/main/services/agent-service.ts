@@ -10,6 +10,7 @@ import {
 import { addLocalDays, localDateKey } from '../../shared/local-date';
 import { formatHoursAndMinutes } from '../../shared/time-format';
 import { describeSends, summarizeDay } from '../../shared/day-summary';
+import { workTimeSeconds } from '../../shared/worked-time';
 import { buildWeekSheet, WEEK_NO_PROJECT } from '../../shared/week-sheet';
 import { checkWeek, describeWeekCheck } from '../../shared/week-issues';
 import { weekStartKey } from '../../shared/working-days';
@@ -238,7 +239,7 @@ export class AgentService {
       dayName: weekdayName,
       clock: ms => clock(new Date(ms))
     });
-    const logged = entries.reduce((sum, e) => sum + e.durationSeconds, 0);
+    const logged = workTimeSeconds(entries);
 
     const lines = [`Week of ${weekdayName(monday)} ${monday}${result.closed ? ', closed' : ''}: ${describeWeekCheck(logged, result)}`];
     for (const issue of result.issues) {

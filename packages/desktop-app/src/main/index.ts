@@ -38,7 +38,7 @@ import { defaultAnimationsDir, loadAnimationSequence } from './hardware/animatio
 import { DECK_PATH } from '../shared/deck-protocol';
 import { localApiPortFrom } from './api/local-api-port';
 import { UndoService } from './services/undo-service';
-import { undoableSessionEnding } from './services/undoable-commands';
+import { finalizeUndoOnStart, undoableSessionEnding } from './services/undoable-commands';
 import { openTaskPickerInMainWindow, openWindowOn, revealMainWindow } from './windows/main-window-actions';
 import { UndoToasts } from './windows/undo-toasts';
 import { MiniOnInterruption } from './windows/mini-on-interruption';
@@ -670,16 +670,9 @@ async function startApplication(): Promise<void> {
     sessionEnding,
     recentTasks: limit => taskRepo.getRecent(limit)
   });
-  // A session started makes a held stop final: undoing it would reopen a
-  // second session beside the new one.
-  // The task an interruption held, which its Stop resumes, is not a new one:
-  // that stop stays undoable (2026-11-16).
-  engine.subscribe(session => {
-    const kind = undo.currentKind();
-    if (session && (kind === 'stop' || kind === 'discard' || kind === 'end-day') && session.sessionId !== undo.currentResumes()) {
-      undo.commitPending();
-    }
-  });
+  // A session started makes a held stop final; the tasks it left running,
+  // and the one an interruption held, do not.
+  finalizeUndoOnStart(engine, undo);
 
   ipcRegistry = new IPCHandlerRegistry({
     undo,

@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 import { runMigrations, LATEST_SCHEMA_VERSION } from './migrations';
+import { readPauses, ROUNDING_MS, sharedWorkMs } from '../../shared/worked-time';
 
 /**
  * Singleton database connection wrapper managing SQLite database lifecycle,
@@ -29,6 +30,18 @@ export class DatabaseConnection {
     } catch {
       // Memory databases or test instances skip WAL pragma safely
     }
+    // The overlap rule asks when an entry with pauses was really worked. The
+    // same function answers here and in shared/overlap.ts, so the queue and
+    // the window cannot disagree.
+    this.db.function(
+      'share_work',
+      { deterministic: true },
+      (aStart: string, aSeconds: number, aPauses: string | null, bStart: string, bSeconds: number, bPauses: string | null) =>
+        sharedWorkMs(
+          { startedAtUtc: aStart, durationSeconds: aSeconds, pauses: readPauses(aPauses) },
+          { startedAtUtc: bStart, durationSeconds: bSeconds, pauses: readPauses(bPauses) }
+        ) >= ROUNDING_MS ? 1 : 0
+    );
     runMigrations(this.db);
   }
 
@@ -83,6 +96,7 @@ export class DatabaseConnection {
       DELETE FROM worklog_sync_queue;
       DELETE FROM worklogs;
       DELETE FROM paused_intervals;
+      DELETE FROM session_links;
       DELETE FROM active_sessions;
       DELETE FROM tasks;
       DELETE FROM projects;

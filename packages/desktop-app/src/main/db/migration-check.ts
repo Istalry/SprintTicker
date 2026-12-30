@@ -1,5 +1,10 @@
 import type Database from 'better-sqlite3';
-import { LATEST_SCHEMA_VERSION, RECOVERED_SESSION_COMMENT, runMigrations } from './migrations';
+import {
+  LATEST_SCHEMA_VERSION,
+  RECOVERED_SESSION_COMMENT,
+  runMigrations,
+  SEVERAL_OPEN_SESSIONS_VERSION
+} from './migrations';
 import { ArgumentNullException } from '../../shared/dtos';
 
 /**
@@ -149,8 +154,16 @@ function findProblems(before: MigrationCensus, after: MigrationCensus, foreignKe
   if (after.orphanWorklogs > 0) {
     problems.push(`${after.orphanWorklogs} worklogs still name a task that does not exist.`);
   }
-  if (after.openSessions > 1) {
+  // One open session was the rule until migration 20; several tasks may be
+  // timed at once since. Either way an open one is kept, or closed and logged.
+  if (after.version < SEVERAL_OPEN_SESSIONS_VERSION && after.openSessions > 1) {
     problems.push(`${after.openSessions} sessions are still open; at most one may be.`);
+  }
+  if (after.openSessions + recoveredByMigration < before.openSessions) {
+    problems.push(
+      `Open sessions went from ${before.openSessions} to ${after.openSessions}, ` +
+        `but only ${recoveredByMigration} were closed and logged.`
+    );
   }
   if (after.syncQueueRows < before.syncQueueRows) {
     problems.push(`The provider queue went from ${before.syncQueueRows} rows to ${after.syncQueueRows}.`);

@@ -178,16 +178,18 @@ export function checkWeek(input: WeekCheckInput): WeekCheck {
     const { earlier, later } = overlap;
     const start = Date.parse(later.startedAtUtc);
     const when = `${dayName(dayOf(later.startedAtUtc))} ${clock(start)}–${clock(start + overlap.seconds * 1000)}, with ${keyOf(earlier)}.`;
-    const held = later.syncState === 'held-overlap';
+    // On one task, the earlier waits when the later was sent already.
+    const waiting = later.syncState === 'held-overlap' ? later
+      : earlier.syncState === 'held-overlap' && earlier.taskId === later.taskId ? earlier : null;
     const bothThere = earlier.providerSeconds !== undefined && later.providerSeconds !== undefined;
     issues.push({
       kind: 'overlap',
-      title: held
-        ? `2 entries overlap · ${keyOf(later)}'s ${formatHoursAndMinutes(later.durationSeconds)} waits`
+      title: waiting
+        ? `2 entries overlap · ${keyOf(waiting)}'s ${formatHoursAndMinutes(waiting.durationSeconds)} waits`
         : '2 entries overlap',
       details: [
-        `${when} ${held
-          ? `The later entry is not sent until the overlap is fixed, so ${providerName} never gets the same minutes twice.`
+        `${when} ${waiting
+          ? `The ${waiting === later ? 'later' : 'earlier'} entry is not sent until the overlap is fixed, so ${providerName} never gets the same minutes twice.`
           : bothThere
             ? `Both are at ${providerName}: those minutes are counted twice.`
             : 'Those minutes are counted twice.'}`

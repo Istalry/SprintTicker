@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import { createId, IdPrefix } from './id-generator';
 import { ownWorkKeyPrefix } from '../../shared/own-work';
 import { ADHOC_PROJECT_ID } from '../../shared/adhoc-project';
+import { pausesInside, ROUNDING_MS, storePauses, workedUntilMs } from '../../shared/worked-time';
 
 /**
  * A single forward-only schema change.
@@ -641,6 +642,75 @@ function m015Interruptions(db: Database.Database): void {
   `).run();
 }
 
+/** From this version on several sessions may be open; before it, one at most. */
+export const SEVERAL_OPEN_SESSIONS_VERSION = 20;
+
+/**
+ * Migration 20: several open sessions, one per task.
+ *
+ * Migration 6 allowed one open session in all. The user now times several
+ * tasks at once, so the rule it enforced narrows to one open session **per
+ * task**: a task started twice still never gets a second timer, whatever path
+ * starts it.
+ *
+ * `main_rank` says which open session is the main one -- the highest -- which
+ * a command that names no task acts on. A rank rather than a flag: a flag
+ * needs two rows changed together, and none or two could be set. Zero for
+ * every session so far, of which one at most is open.
+ */
+const M020_SEVERAL_OPEN_SESSIONS = `
+  DROP INDEX idx_active_sessions_one_open;
+
+  ALTER TABLE active_sessions ADD COLUMN main_rank INTEGER NOT NULL DEFAULT 0;
+
+  CREATE UNIQUE INDEX idx_active_sessions_one_open_per_task
+      ON active_sessions(task_id)
+      WHERE status IN ('TRACKING', 'PAUSED');
+`;
+
+/**
+ * Migration 21: what tells time worked together from time counted twice.
+ *
+ * - `session_links`: the sessions that were open at the same time, because
+ *   the user started one alongside another. One row each way. Only entries of
+ *   linked sessions may overlap and still be sent. Kept by session and not by
+ *   entry, so a split, a correction or an undo cannot lose it, and without a
+ *   foreign key: an interruption's time carries its fragment's id.
+ * - `worklogs.pauses`: the pauses inside an entry, as JSON. Its length leaves
+ *   them out, so without them its real end is not known.
+ *
+ * The pauses of the entries already there are read back from their session,
+ * where it recorded them. An entry ended when it was written at the latest,
+ * so none is made to run past that.
+ */
+function m021WorkedTogether(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE session_links (
+        session_id TEXT NOT NULL,
+        other_id TEXT NOT NULL,
+        PRIMARY KEY (session_id, other_id)
+    );
+
+    ALTER TABLE worklogs ADD COLUMN pauses TEXT;
+  `);
+  const entries = db.prepare(`
+    SELECT id, session_id AS sessionId, started_at_utc AS startedAtUtc, duration_seconds AS durationSeconds, created_at_utc AS createdAtUtc
+      FROM worklogs w
+     WHERE EXISTS (SELECT 1 FROM paused_intervals p WHERE p.session_id = w.session_id AND p.resumed_at_utc IS NOT NULL)
+  `).all() as Array<{ id: string; sessionId: string; startedAtUtc: string; durationSeconds: number; createdAtUtc: string }>;
+  const pausesOf = db.prepare<[string], { fromUtc: string; toUtc: string }>(`
+    SELECT paused_at_utc AS fromUtc, resumed_at_utc AS toUtc FROM paused_intervals
+     WHERE session_id = ? AND resumed_at_utc IS NOT NULL ORDER BY id
+  `);
+  const keep = db.prepare('UPDATE worklogs SET pauses = ? WHERE id = ?');
+  for (const entry of entries) {
+    const inside = pausesInside(entry, pausesOf.all(entry.sessionId));
+    const until = workedUntilMs({ ...entry, pauses: inside });
+    if (inside.length === 0 || until === null || until > Date.parse(entry.createdAtUtc) + ROUNDING_MS) continue;
+    keep.run(storePauses(inside), entry.id);
+  }
+}
+
 /** Ordered, append-only migration list. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: 'initial-schema', up: db => db.exec(M001_INITIAL_SCHEMA) },
@@ -661,7 +731,9 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 16, name: 'refused-entries', up: db => db.exec(M016_REFUSED_ENTRIES) },
   { version: 17, name: 'interruption-pauses', up: db => db.exec(M017_INTERRUPTION_PAUSES) },
   { version: 18, name: 'session-note', up: db => db.exec(M018_SESSION_NOTE) },
-  { version: 19, name: 'own-work-keys', up: m019OwnWorkKeys }
+  { version: 19, name: 'own-work-keys', up: m019OwnWorkKeys },
+  { version: SEVERAL_OPEN_SESSIONS_VERSION, name: 'several-open-sessions', up: db => db.exec(M020_SEVERAL_OPEN_SESSIONS) },
+  { version: 21, name: 'worked-together', up: m021WorkedTogether }
 ];
 
 /** Schema version a fully migrated database reports. */
