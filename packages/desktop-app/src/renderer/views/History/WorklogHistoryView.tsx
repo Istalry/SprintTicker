@@ -11,7 +11,8 @@ import { InterruptionsToPlace } from '../../components/InterruptionsToPlace';
 import { useEntryActions } from '../../components/EntryActions';
 import { EntriesHead, EntryRow } from '../../components/EntryRow';
 import { AddTimeDialog, AddTimeStart, toLocalInput } from '../../components/AddTimeDialog';
-import { DayTimeline, RunningSpan } from '../../components/DayTimeline';
+import { DayTimeline } from '../../components/DayTimeline';
+import { readRunning, RunningSpan, runningSpans } from '../../utils/running-spans';
 import { CheckWeekDialog } from '../../components/CheckWeekDialog';
 import { useProviderCapabilities } from '../../hooks/useProviderCapabilities';
 import { ADD_TIME_BUTTON, HistoryToolbar } from './HistoryFrame';
@@ -22,7 +23,7 @@ interface DayRead {
   /** Its working hours and lunch come from it (S14b); null when it could not be read. */
   schedule: ScheduleSettingsDTO | null;
   /** On today, the session running: covered time, not untracked. */
-  running: RunningSpan | null;
+  running: RunningSpan[];
   /** When it was read: on today, the timeline ends there. */
   readAtMs: number;
 }
@@ -31,16 +32,14 @@ interface DayRead {
 async function readDay(date: string): Promise<DayRead> {
   const api = window.electronAPI;
   const isToday = date === localDateKey();
-  const [worklogs, schedule, session] = await Promise.all([
+  const [worklogs, schedule, open] = await Promise.all([
     api?.getWorklogsByDate ? api.getWorklogsByDate(date) : Promise.resolve([]),
     // The timeline goes without hours rather than the day without entries.
     api?.getScheduleSettings ? api.getScheduleSettings().catch(() => null) : Promise.resolve(null),
-    isToday && api?.getCurrentSession ? api.getCurrentSession().catch(() => null) : Promise.resolve(null)
+    isToday ? readRunning() : Promise.resolve(null)
   ]);
   const readAtMs = Date.now();
-  const running = session
-    ? { startMs: Date.parse(session.startTimeUtc), endMs: readAtMs, label: session.interruption ? '⚡' : session.taskKey }
-    : null;
+  const running = open ? runningSpans(open, readAtMs) : [];
   return {
     date,
     worklogs: [...worklogs].sort((a, b) => a.startedAtUtc.localeCompare(b.startedAtUtc)),
@@ -105,7 +104,7 @@ export const WorklogHistoryView: React.FC<WorklogHistoryViewProps> = ({ checkWee
         // Without this the list never stopped loading: the read failed and
         // nothing ever marked the day as done.
         console.error('[WorklogHistoryView] Failed to read worklogs for', selectedDate, err);
-        if (current) setDay({ date: selectedDate, worklogs: [], schedule: null, running: null, readAtMs: 0 });
+        if (current) setDay({ date: selectedDate, worklogs: [], schedule: null, running: [], readAtMs: 0 });
       }
     );
     return () => { current = false; };

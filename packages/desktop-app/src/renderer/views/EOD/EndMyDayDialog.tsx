@@ -4,13 +4,15 @@ import { Moon, X } from 'lucide-react';
 import type { ActiveSessionDTO, ScheduleSettingsDTO, WorklogDTO } from '../../../shared/dtos';
 import { localDateKey, localMidnight } from '../../../shared/local-date';
 import { endOfDayFigures, EndOfDayFigures } from '../../../shared/day-summary';
-import { isSendable, openWorkOf } from '../../../shared/worked-time';
+import { isSendable, openWorkOf, ranTogether } from '../../../shared/worked-time';
 import { dayGaps, gapSeconds, Span, spanOf, workingWindow } from '../../../shared/day-gaps';
 import { formatHoursAndMinutes, formatHoursMinutes, formatLongDay, ipcErrorMessage } from '../../utils/formatters';
 import { InterruptionsToPlace, useInterruptionsToPlace } from '../../components/InterruptionsToPlace';
 import { syncBadgeLabel } from '../../components/SyncBadge';
 import { useProviderCapabilities } from '../../hooks/useProviderCapabilities';
 import { FlowSettingKey } from '../../../shared/flow-settings';
+import { readRunning, runningSpans } from '../../utils/running-spans';
+import { twoTotals, WORK_TIME } from '../../../shared/words';
 import { DISMISS_BUTTON } from '../../components/button-classes';
 
 /** Later (S17): the wrap-up asks again after this long. */
@@ -31,20 +33,23 @@ export interface EndMyDayDialogProps {
 interface DayRead {
   entries: WorklogDTO[];
   session: ActiveSessionDTO | null;
+  /** The other tasks timed at once: ending the day stops each. */
+  others: ActiveSessionDTO[];
   schedule: ScheduleSettingsDTO | null;
   readAtMs: number;
 }
 
 async function readToday(): Promise<DayRead> {
   const api = window.electronAPI;
-  const [entries, session, schedule] = await Promise.all([
+  const [entries, { session, others }, schedule] = await Promise.all([
     api.getWorklogsByDate(localDateKey()),
-    api.getCurrentSession().catch(() => null),
+    readRunning(),
     api.getScheduleSettings().catch(() => null)
   ]);
   return {
     entries: [...entries].sort((a, b) => a.startedAtUtc.localeCompare(b.startedAtUtc)),
     session,
+    others,
     schedule,
     readAtMs: Date.now()
   };
@@ -132,6 +137,7 @@ const EndMyDay: React.FC<EndMyDayDialogProps> = ({ onClose, onLater, onEnded, on
   }), [end, onClose]);
 
   const session = day?.session ?? null;
+  const others = day?.others ?? [];
   const interruption = Boolean(session?.interruption);
   // Every task open: each is stopped and sent. An interruption is counted
   // alone, to place, as its line says.
@@ -139,8 +145,12 @@ const EndMyDay: React.FC<EndMyDayDialogProps> = ({ onClose, onLater, onEnded, on
     .filter(work => !interruption || work.sessionId === session?.sessionId)
     .map(({ durationSeconds, ...work }) => ({ ...work, elapsedSeconds: durationSeconds, interruption }));
   const figures = endOfDayFigures(day?.entries ?? [], open, waiting.reduce((sum, w) => sum + w.durationSeconds, 0));
+  // Of what is on a task: an interruption waits apart, as "to place".
+  const onTasks = [...(day?.entries ?? []).map(e => e.durationSeconds), ...open.filter(work => !work.interruption).map(work => work.elapsedSeconds)]
+    .reduce((sum, seconds) => sum + seconds, 0);
+  const two = ranTogether(day?.entries ?? [], open.length) ? twoTotals(figures.loggedSeconds, onTasks, formatHoursAndMinutes) : null;
   const summary = [
-    `${formatHoursAndMinutes(figures.loggedSeconds)} logged`,
+    two ? `${two.onTasks} on tasks` : `${formatHoursAndMinutes(figures.loggedSeconds)} logged`,
     figures.sentSeconds > 0 ? `${formatHoursAndMinutes(figures.sentSeconds)} sent to ${provider}` : null,
     figures.toSendSeconds > 0 ? `${formatHoursAndMinutes(figures.toSendSeconds)} to send` : null,
     figures.toPlaceSeconds > 0 ? `${formatHoursAndMinutes(figures.toPlaceSeconds)} to place` : null
@@ -152,19 +162,17 @@ const EndMyDay: React.FC<EndMyDayDialogProps> = ({ onClose, onLater, onEnded, on
   const covered: Span[] = [
     ...(day?.entries ?? []).map(spanOf),
     ...waiting.map(w => ({ startMs: Date.parse(w.startedAtUtc), endMs: Date.parse(w.endedAtUtc) })),
-    ...(session && day ? [{ startMs: Date.parse(session.startTimeUtc), endMs: day.readAtMs }] : [])
+    ...(session && day ? runningSpans({ session, others }, day.readAtMs) : [])
   ];
   const gaps = window_ && day ? dayGaps(window_, covered, day.readAtMs) : [];
   const clock = (ms: number) => formatHoursMinutes(new Date(ms));
 
-  const runningWhat = !session
-    ? null
-    : session.interruption
-      ? 'running · stops, then waits to be placed'
-      : isSendable(session)
-        ? `running · stops, stays open, and is sent`
-        : 'running · stops, kept in SprintTicker';
-  const stops = session && !session.interruption ? session.taskKey : null;
+  const runningWhat = (task: ActiveSessionDTO) => {
+    const state = task.status === 'PAUSED' ? 'paused' : 'running';
+    if (task.interruption) return `${state} · stops, then waits to be placed`;
+    return isSendable(task) ? `${state} · stops, stays open, and is sent` : `${state} · stops, kept in SprintTicker`;
+  };
+  const stops = session && !session.interruption ? [session, ...others].map(task => task.taskKey) : [];
 
   const panelRef = useRef<HTMLDivElement | null>(null);
   useModal(panelRef, onClose);
@@ -178,7 +186,8 @@ const EndMyDay: React.FC<EndMyDayDialogProps> = ({ onClose, onLater, onEnded, on
               <Moon className="w-4 h-4 text-text-primary" />
               End my day — {formatLongDay(today)}
             </h3>
-            <p className="text-xs text-text-secondary">{day ? summary : 'Reading the day…'}</p>
+            <p className="text-xs text-text-secondary">{two && <><strong className="text-white">{two.work} {WORK_TIME}</strong> · </>}{day ? summary : 'Reading the day…'}</p>
+            {two && <p className="text-xs text-text-secondary">{two.note}</p>}
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-text-secondary hover:text-white rounded-md">
             <X className="w-5 h-5" />
@@ -205,20 +214,20 @@ const EndMyDay: React.FC<EndMyDayDialogProps> = ({ onClose, onLater, onEnded, on
                     <span className="font-mono font-bold">{entry.taskKey ?? entry.taskId}</span>{' '}
                     <span className="text-text-secondary">{entry.taskTitle}</span>
                   </td>
-                  <td className="py-1.5 text-right font-mono text-white">{formatHoursAndMinutes(entry.durationSeconds)}</td>
+                  <td className="py-1.5 text-right font-mono whitespace-nowrap text-white">{formatHoursAndMinutes(entry.durationSeconds)}</td>
                   <td className="py-1.5 pl-4 text-text-secondary">{entry.syncState ? syncBadgeLabel(entry) : ''}</td>
                 </tr>
               ))}
-              {session && (
-                <tr>
+              {session && [session, ...others].map(task => (
+                <tr key={task.sessionId}>
                   <td className="py-1.5 pr-3 text-text-primary">
-                    <span className="font-mono font-bold">{session.interruption ? <span aria-hidden="true">⚡</span> : session.taskKey}</span>{' '}
-                    <span className="text-text-secondary">{session.interruption ? session.interruption.title : session.taskTitle}</span>
+                    <span className="font-mono font-bold">{task.interruption ? <span aria-hidden="true">⚡</span> : task.taskKey}</span>{' '}
+                    <span className="text-text-secondary">{task.interruption ? task.interruption.title : task.taskTitle}</span>
                   </td>
-                  <td className="py-1.5 text-right font-mono text-accent-green">{formatHoursAndMinutes(session.elapsedSeconds)}</td>
-                  <td className="py-1.5 pl-4 text-accent-green">{runningWhat}</td>
+                  <td className={`py-1.5 text-right font-mono whitespace-nowrap ${task.status === 'PAUSED' ? 'text-accent-amber' : 'text-accent-green'}`}>{formatHoursAndMinutes(task.elapsedSeconds)}</td>
+                  <td className={`py-1.5 pl-4 ${task.status === 'PAUSED' ? 'text-accent-amber' : 'text-accent-green'}`}>{runningWhat(task)}</td>
                 </tr>
-              )}
+              ))}
               {day && day.entries.length === 0 && !session && (
                 <tr><td colSpan={3} className="py-3 text-center text-text-secondary">Nothing logged today.</td></tr>
               )}
@@ -243,8 +252,17 @@ const EndMyDay: React.FC<EndMyDayDialogProps> = ({ onClose, onLater, onEnded, on
           )}
 
           <p className="text-[11px] text-text-secondary leading-relaxed">
-            {stops ? <>Ending your day stops <span className="font-mono">{stops}</span> (it stays open in {provider}) and sends </> : 'Ending your day sends '}
-            everything on a task after the 10s undo, like any send. Anything {provider} refuses stays here, and tomorrow says so.
+            {stops.length === 0
+              ? 'Ending your day sends '
+              : stops.length === 1
+              ? <>Ending your day stops <span className="font-mono">{stops[0]}</span> (it stays open in {provider}) and sends </>
+              : (
+                <>
+                  Ending your day stops {stops.length} tasks, {stops.slice(0, -1).map((key, i) => <React.Fragment key={key}>{i > 0 && ', '}<span className="font-mono">{key}</span></React.Fragment>)} and{' '}
+                  <span className="font-mono">{stops[stops.length - 1]}</span> (they stay open in {provider}), and sends{' '}
+                </>
+              )}
+            everything on a task after the 10s undo, like any send.{stops.length > 1 && ' One Undo brings them all back.'} Anything {provider} refuses stays here, and tomorrow says so.
           </p>
 
           <label className="flex items-start gap-3 p-3 bg-dark-900/60 rounded-lg border border-border-dark cursor-pointer text-xs">

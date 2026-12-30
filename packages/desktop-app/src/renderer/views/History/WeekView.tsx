@@ -6,6 +6,8 @@ import { buildWeekSheet, dayNotes, describeWeekExceptions } from '../../../share
 import { formatHoursAndMinutes, formatWeekday } from '../../utils/formatters';
 import { useInterruptionsToPlace } from '../../components/InterruptionsToPlace';
 import { useProviderCapabilities } from '../../hooks/useProviderCapabilities';
+import { ranTogether } from '../../../shared/worked-time';
+import { twoTotals } from '../../../shared/words';
 import { HistoryHint, HistoryToolbar } from './HistoryFrame';
 
 /** Projects listed before "▸ N more projects · show all". */
@@ -71,6 +73,9 @@ export const WeekView: React.FC<{ monday: string; revision: number; onOpenDay: (
     else next.add(projectId);
     setOpened(next);
   };
+  // Every task's own time, when tasks ran together: a row under the work time.
+  const onTasksTotal = sheet.projects.reduce((sum, p) => sum + p.total, 0);
+  const together = ranTogether(read.entries) && twoTotals(sheet.total, onTasksTotal, formatHoursAndMinutes) !== null;
   const exceptions = describeWeekExceptions(sheet, read.entries, weekdayLong, provider);
 
   const cell = 'py-2 px-3 text-right font-mono whitespace-nowrap';
@@ -131,8 +136,10 @@ export const WeekView: React.FC<{ monday: string; revision: number; onOpenDay: (
                   </td>
                 </tr>
               )}
-              <tr aria-label="Day" className="border-t-2 border-border-dark">
-                <td className="py-2 px-3 font-bold text-white">Day</td>
+              <tr aria-label={together ? 'Work time · each hour once' : 'Day'} className="border-t-2 border-border-dark">
+                <td className="py-2 px-3 font-bold text-white">
+                  {together ? <>Work time <span className="text-[11px] font-normal text-text-secondary">· each hour once</span></> : 'Day'}
+                </td>
                 {sheet.days.map(day => {
                   const notes = dayNotes(day);
                   return (
@@ -147,6 +154,15 @@ export const WeekView: React.FC<{ monday: string; revision: number; onOpenDay: (
                 })}
                 <td className={`${cell} font-bold text-white`}>{formatHoursAndMinutes(sheet.total)}</td>
               </tr>
+              {together && (
+                <tr aria-label="Time on tasks · every task's own time">
+                  <td className="py-2 px-3 text-text-secondary">Time on tasks <span className="text-[11px]">· every task&apos;s own time</span></td>
+                  {sheet.days.map((day, i) => (
+                    <td key={day.dateKey} className={`${cell} text-text-secondary`}>{time(sheet.projects.reduce((sum, p) => sum + p.perDay[i], 0))}</td>
+                  ))}
+                  <td className={`${cell} text-text-primary`}>{formatHoursAndMinutes(onTasksTotal)}</td>
+                </tr>
+              )}
               <tr aria-label={`In ${provider}`}>
                 <td className="py-2 px-3 text-text-secondary">In {provider} <span className="text-[11px]">· what your manager sees</span></td>
                 {sheet.days.map(day => <td key={day.dateKey} className={`${cell} text-text-secondary`}>{time(day.providerSeconds)}</td>)}

@@ -2,12 +2,31 @@ import type { ActiveSessionDTO } from '../../shared/dtos';
 import type { PickedTask } from '../components/TaskPicker';
 import { END_THE_INTERRUPTION_FIRST } from '../../shared/interruption';
 import type { OwnWork } from '../../shared/own-work';
+import type { StartAlongsideDTO } from '../../shared/open-tasks';
 
 /**
  * What the picker was opened for: a task to time, one to assign the ad-hoc
  * session to, or the one the running interruption's time goes to (P12d).
  */
 export type PickPurpose = 'start' | 'assign' | 'place';
+
+/** The user's own work as picked: main makes the task, and the project when it is new. */
+function ownWorkOf(picked: PickedTask): OwnWork | null {
+  if (!picked.ownTitle) return null;
+  return {
+    title: picked.ownTitle,
+    ...(picked.ownProject ? { project: picked.ownProject } : {}),
+    ...(picked.ownNote ? { note: picked.ownNote } : {})
+  };
+}
+
+/** Starts what was picked while the open tasks go on. A failure is logged, as in `pickTask`. */
+export async function pickAlongside(picked: PickedTask, start: (what: StartAlongsideDTO) => Promise<unknown>): Promise<void> {
+  const own = ownWorkOf(picked);
+  const what = own ? { own } : picked.task ? { taskId: picked.task.id } : null;
+  if (!what) return;
+  await start(what).catch(err => console.warn('[Picker] Starting alongside failed:', err));
+}
 
 /**
  * What a pick from the task picker does, in the window or in the picker's
@@ -34,13 +53,8 @@ export async function pickTask(
     console.warn(`[Picker] ${END_THE_INTERRUPTION_FIRST}`);
     return;
   }
-  if (picked.ownTitle) {
-    // Main makes the task, and the project when it is new: the renderer only names them.
-    const work: OwnWork = {
-      title: picked.ownTitle,
-      ...(picked.ownProject ? { project: picked.ownProject } : {}),
-      ...(picked.ownNote ? { note: picked.ownNote } : {})
-    };
+  const work = ownWorkOf(picked);
+  if (work) {
     await startOwnWork(work).catch(warn('Starting own work'));
     return;
   }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /** What the task picker is open for. */
-export type PickerMode = 'start' | 'assign';
+export type PickerMode = 'start' | 'along' | 'assign';
 
 /**
  * Whether a picker request from the input stream is meant for the window.

@@ -5,7 +5,7 @@ import { useWorklogs } from './hooks/useWorklogs';
 import { useModals } from './hooks/useModals';
 import { AppShell, Place } from './components/AppShell';
 import { TaskPicker } from './components/TaskPicker';
-import { pickTask } from './utils/pick-task';
+import { pickAlongside, pickTask } from './utils/pick-task';
 import { CommandPalette } from './components/CommandPalette';
 import type { PaletteAction } from './utils/palette-actions';
 import { TodayView } from './views/Today/TodayView';
@@ -47,7 +47,7 @@ export const App: React.FC = () => {
   // Check my week asked for by the week's notice: History remounts on each (`n`).
   const [weekCheck, setWeekCheck] = useState<{ monday: string; n: number } | null>(null);
 
-  const { session, pause, resume, complete, discard, startTask, startOwnWork, interrupt, back, stopInterruption } = useSession();
+  const { session, openTasks, pause, resume, complete, discard, startTask, startOwnWork, interrupt, back, stopInterruption } = useSession();
   const device = useDeviceStatus();
   const hasBar = device.enabled;
   const { worklogs } = useWorklogs();
@@ -165,6 +165,7 @@ export const App: React.FC = () => {
             onPrevious={task => { startTask(task.id, false, task.title).catch(err => console.warn('[App] Previous task failed:', err)); }}
             device={device}
             onOpenSettings={openSettings}
+            openTasks={openTasks}
           />
         );
     }
@@ -187,9 +188,17 @@ export const App: React.FC = () => {
       <TaskPicker
         isOpen={modals.picker.open}
         onClose={modals.picker.close}
-        mode={modals.picker.mode === 'assign' ? 'assign' : session ? 'switch' : 'start'}
+        mode={modals.picker.mode === 'assign' ? 'assign' : !session ? 'start' : modals.picker.mode === 'along' ? 'along' : 'switch'}
         runningTaskId={session?.taskId ?? null}
-        onPick={picked => { void pickTask(modals.picker.mode, session, picked, startTask, startOwnWork); }}
+        open={session ? [session, ...openTasks.others] : []}
+        onStartAlongside={session && !session.interruption
+          ? picked => { void pickAlongside(picked, openTasks.startAlongside); }
+          : undefined}
+        onPick={picked => {
+          const { mode } = modals.picker;
+          if (mode === 'along' && session) void pickAlongside(picked, openTasks.startAlongside);
+          else void pickTask(mode === 'along' ? 'start' : mode, session, picked, startTask, startOwnWork);
+        }}
       />
 
       <CommandPalette

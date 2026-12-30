@@ -14,6 +14,7 @@ import { DeviceStatusDTO } from '../../../shared/dtos';
 import { SettingsGroupId } from '../Settings/settings-groups';
 import { InterruptionsToPlace } from '../../components/InterruptionsToPlace';
 import { TodayEntries } from '../../components/TodayEntries';
+import type { OpenTasks } from '../../hooks/useOpenTasks';
 
 interface TodayViewProps {
   session: ActiveSessionDTO | null;
@@ -31,6 +32,8 @@ interface TodayViewProps {
   device?: DeviceStatusDTO;
   /** Where S31's cards send the user to fix things. */
   onOpenSettings?: (group: SettingsGroupId) => void;
+  /** The other tasks timed at once. */
+  openTasks?: OpenTasks;
 }
 
 /**
@@ -51,7 +54,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onOpenPicker,
   onPrevious,
   device,
-  onOpenSettings
+  onOpenSettings,
+  openTasks
 }) => {
   const ceremony = useCeremonyPrompt();
   const [reminder, setReminder] = useReminder();
@@ -112,11 +116,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
       onStopInterruption={onStopInterruption}
       onPrevious={onPrevious}
       taskLeftAsked={taskLeftCard !== null && first === taskLeftCard}
+      openTasks={openTasks}
+      onStartAlongside={() => onOpenPicker('along')}
     />
 
     <InterruptionsToPlace />
 
-    <TodayEntries session={session} worklogs={worklogs} />
+    <TodayEntries session={session} others={openTasks?.others} worklogs={worklogs} />
   </div>
   );
 };

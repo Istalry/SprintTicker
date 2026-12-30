@@ -154,6 +154,20 @@ export function workTimeSeconds(entries: readonly WorkedEntry[]): number {
 }
 
 /**
+ * Whether tasks were timed together here, on purpose: entries of sessions
+ * started alongside each other, or several tasks open now. Two entries that
+ * overlap by mistake are not: their day keeps one figure, and its warning.
+ */
+export function ranTogether(entries: readonly { alongside?: readonly string[] }[], openTasks = 0): boolean {
+  return openTasks > 1 || entries.some(entry => (entry.alongside?.length ?? 0) > 0);
+}
+
+/** The time on tasks: every entry's own, added up. What a provider holds, never a day's work. */
+export function timeOnTasksSeconds(entries: readonly WorkedEntry[]): number {
+  return entries.reduce((sum, entry) => sum + entry.durationSeconds, 0);
+}
+
+/**
  * An open task as the entry it would make now. The day counts it before it is
  * stopped, beside the others that run.
  */

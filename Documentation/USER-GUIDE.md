@@ -215,7 +215,8 @@ runs it says **Running** or **Paused**, when its time will be sent -- *sent
 to Jira when you stop, after 10s to undo*; *kept on this computer, never
 sent* for a task of your own; *kept here until Jira is set up* with no
 account yet -- and offers, in one row:
-**Pause** or **Resume**, **■ Stop ▾**, **⚡ Interrupt**, **Switch task**, and
+**Pause** or **Resume**, **■ Stop ▾**, **⚡ Interrupt**, **Switch task**,
+**+ Start alongside…** (see *Several tasks at once*, below) and
 **Previous task: PF-31**, which goes back to the task before in one press.
 Timing a task of your own? **Place…** puts the whole session, from its
 start, on a task of your provider, where its time is then sent.
@@ -237,6 +238,29 @@ yourself. Each project can send Done somewhere of its own -- workflows
 differ -- under **Settings, Account** › *When I mark a task done*. Stopping
 without marking it done shows **LOGGED** on the bar
 instead: the time is kept and the task stays open.
+
+🧵 **Several tasks at once.** **+ Start alongside…** starts another task and
+stops nothing. The big card then shows the **Main task**, the one your bar
+and Stream Deck show, and the others are listed under it, under
+**Alongside**:
+
+- Each row has its task, its own time, **Pause** or **Resume**, and **Stop ▾**
+  with **Done** and **Discard…**. It acts on that task only.
+- **Make main** puts a task in the big card. Nothing stops.
+- When the main task ends, one still running takes its place.
+- Five tasks show, the main one counted; **Show 2 more** lists the rest.
+- A task just stopped somewhere else says **OP-17 was already stopped. No
+  other task changed.**
+
+Each task's time is sent in full. **Switch task** still stops the main task,
+and only that one. Lunch and an interruption pause all of them, and coming
+back resumes those they paused. The stand-up stops them all, and brings them
+back when it ends.
+
+The totals then show two figures: **work time**, which counts each hour
+once, and **on tasks**, every task's own time added up. A line under them
+gives the difference. With no tasks timed together, there is one figure, as
+before.
 
 ☀️ **The morning card.** The first time you open Today on a working day,
 before anything is timed, it starts with what yesterday left: **Carry on
@@ -385,6 +409,9 @@ same **unassigned** and **teammates'** pills.
 own small window**, in the middle of the screen your pointer is on, over
 whatever you were doing -- the dashboard stays where it was. It is the same
 picker: Start a task when nothing runs, Switch task while something does.
+There, **Enter** switches and **Ctrl+Enter** starts the task alongside; the
+row you are on has a button for each. A task already timed offers **Make
+main**, or **Resume as main** if it is paused.
 It closes after you pick, on Escape or ✕, and when you click elsewhere.
 
 ### ⌨️ Ctrl+K: everything by name
@@ -561,6 +588,11 @@ Timer** in the header or **Mini timer** in the tray menu.
 - ⇄ **Switch** (▶ **Start…** with nothing running) opens the task picker in
   its own small window, over what you are doing -- the dashboard stays where
   it is.
+- 🧵 **With several tasks at once**, each has a row of its own under the main
+  one, and the window grows with them: pause or resume, stop (**Done**,
+  **Stop**, **Discard…**) and the up arrow, which makes it the main task. Its
+  Pause and Stop sit under the main task's own. Five show,
+  then **Show 2 more**. The picker's **Start alongside** adds one.
 - ↳ **Place…**, while a task of your own runs, puts the session on a task of
   your provider, as on Today.
 - ❓ **A question takes the row** until you answer it, with an amber edge:
@@ -701,14 +733,18 @@ and **In Jira** (or OpenProject) -- *what your manager sees*: only what your
 provider holds, so an entry held by an overlap, still sending or refused is
 not in it, and a correction not answered yet still counts its old value.
 A day that differs is amber and says why: *20m held*, *18m to place*,
-*correction waiting*. The line above the sheet gives the week's total and
+*correction waiting*. In a week where tasks ran together, the **Day** row
+reads **Work time** -- *each hour once* -- with **Time on tasks** under it.
+The line above the sheet gives the week's total and
 names each exception, as the day's does. Click a day's total, or a task's
 time, to open that day. Weekends show when they
 have time.
 
 🗓️ **The calendar** (**Calendar**, beside **Week**): the same week as
 columns, each entry a block over the hours, the time you did not track in
-your working hours dashed, the task running green. Everything is changed on
+your working hours dashed, the tasks running green. Tasks timed together
+stand side by side; that is no mistake, and nothing asks you to fix it.
+Everything is changed on
 it, as in a calendar:
 
 - **Click an empty slot** to add time there -- half an hour, in the Add
@@ -746,7 +782,8 @@ a look, each with its fix:
   **Send now** sends again what was refused;
 - a working day with time not timed in its working hours, or nothing logged
   at all -- **Open** that day, where a gap opens Add time;
-- two entries that overlap -- **Fix…** opens their day; the later one is
+- two entries that overlap by mistake, never tasks you started alongside
+  each other -- **Fix…** opens their day; the later one is
   not sent until the overlap is fixed;
 - in a week already closed, any entry added, corrected or deleted since it
   closed: what your manager saw has moved. With none, it says so.

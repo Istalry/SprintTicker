@@ -15,6 +15,8 @@ export type PickerMode =
   | 'start'
   /** A task runs: switch to another. From an interruption, its time may go along. */
   | 'switch'
+  /** A task runs, and the one picked runs beside it: nothing stops. */
+  | 'along'
   /** Put the open ad-hoc session on a task. */
   | 'assign'
   /** Put an interruption's time on a task (S12, S12b). */
@@ -74,9 +76,14 @@ export function needsRealTask(mode: PickerMode): boolean {
   return mode === 'assign' || mode === 'place' || mode === 'move';
 }
 
+/** Whether a pick starts a timer: then it may be work of one's own, with a note. */
+export function startsATimer(mode: PickerMode): boolean {
+  return mode === 'start' || mode === 'switch' || mode === 'along';
+}
+
 /** Whether a mode offers "+ A task of my own". */
 export function offersOwnTask(mode: PickerMode): boolean {
-  return mode === 'start' || mode === 'switch';
+  return startsATimer(mode);
 }
 
 /**

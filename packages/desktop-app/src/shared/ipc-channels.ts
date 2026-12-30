@@ -7,6 +7,13 @@ export enum IPCChannel {
   GET_CURRENT_SESSION = 'session:get-current',
   START_TASK = 'session:start-task',
   START_OWN_WORK = 'session:start-own-work',
+  /** Every open task, the main one first: several can be timed at once. */
+  GET_OPEN_SESSIONS = 'session:get-open',
+  ON_OPEN_SESSIONS_UPDATED = 'session:on-open-updated',
+  /** Pauses, resumes, ends or makes main the one open task named; answers false when it is no longer open. */
+  ACT_ON_SESSION = 'session:act',
+  /** Starts a task, or work of the user's own, while the open ones go on. */
+  START_ALONGSIDE = 'session:start-alongside',
   MOVE_SESSION = 'session:move-to',
   /** Interrupt: a timer at once on a new ad-hoc task, the task it stops asked about at its end. */
   /** Kept as an alias of `interruption:start` for one release (P6). */
@@ -231,6 +238,8 @@ export enum IPCChannel {
   /** Opens or closes the always-on-top mini timer; answers whether it is open. */
   MINI_TOGGLE = 'mini:toggle',
   MINI_IS_OPEN = 'mini:is-open',
+  /** The height the mini timer's rows need. */
+  MINI_SET_HEIGHT = 'mini:set-height',
   ON_MINI_VISIBILITY = 'mini:on-visibility',
   /** Brings the dashboard forward with its task picker open. */
   OPEN_TASK_PICKER = 'mini:open-task-picker',

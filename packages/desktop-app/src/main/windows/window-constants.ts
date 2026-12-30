@@ -1,3 +1,5 @@
+import { MINI_MAIN_ROW_PX } from '../../shared/mini-window';
+
 /**
  * The mini timer's size. Wide enough for a task key, about 25 characters of
  * title, an `HH:MM:SS` timer, the ⚡ count and six buttons in one row -- at
@@ -6,7 +8,7 @@
  * interruption's name field and "started now ▾". One row tall, so it can
  * sit at a screen edge without covering work.
  */
-export const MINI_WINDOW_SIZE = { width: 560, height: 56 } as const;
+export const MINI_WINDOW_SIZE = { width: 560, height: MINI_MAIN_ROW_PX } as const;
 
 /** Gap from the screen edges when the mini timer opens in its default place. */
 export const MINI_WINDOW_MARGIN = 16;

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 import type { OwnWork } from '../shared/own-work';
+import type { SessionAction, StartAlongsideDTO } from '../shared/open-tasks';
 import type { ProviderEventSettingsDTO } from '../shared/provider-events';
 import type { ManualWorklogDTO, WorklogCorrectionDTO } from '../shared/worklog-correction';
 import type { TaskVisibility } from '../shared/task-visibility';
@@ -49,11 +50,19 @@ const electronAPI: IElectronAPI = {
   startTask: (taskId: string, isAdHoc?: boolean, customTitle?: string) =>
     ipcRenderer.invoke(IPCChannel.START_TASK, { taskId, isAdHoc, customTitle }),
   startOwnWork: (work: OwnWork) => ipcRenderer.invoke(IPCChannel.START_OWN_WORK, work),
+  getOpenSessions: () => ipcRenderer.invoke(IPCChannel.GET_OPEN_SESSIONS),
+  onOpenSessionsUpdated: (callback: (open: ActiveSessionDTO[]) => void) => {
+    const handler = (_event: IpcRendererEvent, open: ActiveSessionDTO[]) => callback(open);
+    ipcRenderer.on(IPCChannel.ON_OPEN_SESSIONS_UPDATED, handler);
+    return () => ipcRenderer.removeListener(IPCChannel.ON_OPEN_SESSIONS_UPDATED, handler);
+  },
+  actOnSession: (sessionId: string, action: SessionAction) => ipcRenderer.invoke(IPCChannel.ACT_ON_SESSION, sessionId, action),
+  startAlongside: (start: StartAlongsideDTO) => ipcRenderer.invoke(IPCChannel.START_ALONGSIDE, start),
   pauseSession: () => ipcRenderer.invoke(IPCChannel.PAUSE_SESSION),
   resumeSession: () => ipcRenderer.invoke(IPCChannel.RESUME_SESSION),
   completeSession: (comment?: string, markDone?: boolean) => ipcRenderer.invoke(IPCChannel.COMPLETE_SESSION, { comment, markDone }),
   discardSession: () => ipcRenderer.invoke(IPCChannel.DISCARD_SESSION),
-  getSessionDays: () => ipcRenderer.invoke(IPCChannel.GET_SESSION_DAYS),
+  getSessionDays: (sessionId?: string) => ipcRenderer.invoke(IPCChannel.GET_SESSION_DAYS, sessionId),
   getForgottenReview: () => ipcRenderer.invoke(IPCChannel.GET_FORGOTTEN_REVIEW),
   shouldShowFirstRun: () => ipcRenderer.invoke(IPCChannel.GET_FIRST_RUN),
   finishFirstRun: () => ipcRenderer.invoke(IPCChannel.FINISH_FIRST_RUN),
@@ -307,6 +316,7 @@ const electronAPI: IElectronAPI = {
   // Mini timer
   toggleMiniWindow: () => ipcRenderer.invoke(IPCChannel.MINI_TOGGLE),
   isMiniWindowOpen: () => ipcRenderer.invoke(IPCChannel.MINI_IS_OPEN),
+  setMiniWindowHeight: (height: number) => ipcRenderer.invoke(IPCChannel.MINI_SET_HEIGHT, height),
   onMiniWindowVisibility: (callback: (open: boolean) => void) => {
     const handler = (_event: IpcRendererEvent, open: boolean) => callback(open);
     ipcRenderer.on(IPCChannel.ON_MINI_VISIBILITY, handler);

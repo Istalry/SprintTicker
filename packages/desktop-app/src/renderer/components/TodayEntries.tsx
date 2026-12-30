@@ -12,7 +12,8 @@ import { useInterruptionsToPlace } from './InterruptionsToPlace';
 import { EntriesHead, EntryRow, ENTRY_CELL } from './EntryRow';
 import { AddTimeDialog, AddTimeStart } from './AddTimeDialog';
 import { groupEntriesByTask } from '../../shared/entry-groups';
-import { openWorkOf, workTimeSeconds } from '../../shared/worked-time';
+import { openWorkOf, ranTogether, timeOnTasksSeconds, workTimeSeconds } from '../../shared/worked-time';
+import { twoTotals, WORK_TIME } from '../../shared/words';
 
 /** Entries shown before "+ N more · show all": a heavy day stays one screen. */
 export const TODAY_ENTRIES_SHOWN = 5;
@@ -32,7 +33,12 @@ export const TODAY_ENTRIES_SHOWN = 5;
  * task with the day's sum, unfolding into its entries (the user's choice,
  * 2026-11-24, LOCAL-WORK-AND-CALENDAR.md §4).
  */
-export const TodayEntries: React.FC<{ session: ActiveSessionDTO | null; worklogs: WorklogDTO[] }> = ({ session, worklogs }) => {
+export const TodayEntries: React.FC<{
+  session: ActiveSessionDTO | null;
+  /** The other tasks timed at once: a row each, under the main one's. */
+  others?: ActiveSessionDTO[];
+  worklogs: WorklogDTO[];
+}> = ({ session, others = [], worklogs }) => {
   const [showAll, setShowAll] = useState(false);
   const [byTask, setByTask] = useState(false);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
@@ -49,7 +55,10 @@ export const TodayEntries: React.FC<{ session: ActiveSessionDTO | null; worklogs
   const sentSeconds = worklogs.filter(log => log.syncState === 'sent').reduce((sum, log) => sum + log.durationSeconds, 0);
   // The work time: each hour once. During an interruption the session is the
   // fragment; the tasks it holds still count (C6), as every open one does.
-  const totalSeconds = workTimeSeconds([...worklogs, ...waitingToday, ...openWorkOf(session)]);
+  const open = openWorkOf(session);
+  const counted = [...worklogs, ...waitingToday, ...open];
+  const totalSeconds = workTimeSeconds(counted);
+  const two = ranTogether(worklogs, open.length) ? twoTotals(totalSeconds, timeOnTasksSeconds(counted), formatHoursAndMinutes) : null;
 
   // Oldest first, but a long day folds its *earliest* entries: the latest
   // are the ones the user just made and is likely to correct.
@@ -66,11 +75,11 @@ export const TodayEntries: React.FC<{ session: ActiveSessionDTO | null; worklogs
   });
   const anyInterruption = worklogs.some(log => log.fromInterruption);
 
-  const summary = [
-    formatHoursAndMinutes(totalSeconds),
-    `${formatHoursAndMinutes(sentSeconds)} sent`,
-    ...(toPlaceSeconds > 0 ? [`${formatHoursAndMinutes(toPlaceSeconds)} to place`] : [])
-  ].join(' · ');
+  const summary: [figure: string, words: string][] = [
+    ...(two ? [[two.work, ` ${WORK_TIME}`], [two.onTasks, ' on tasks']] as [string, string][] : [[formatHoursAndMinutes(totalSeconds), '']] as [string, string][]),
+    [formatHoursAndMinutes(sentSeconds), ' sent'],
+    ...(toPlaceSeconds > 0 ? [[formatHoursAndMinutes(toPlaceSeconds), ' to place']] as [string, string][] : [])
+  ];
 
   const cell = ENTRY_CELL;
   return (
@@ -78,7 +87,11 @@ export const TodayEntries: React.FC<{ session: ActiveSessionDTO | null; worklogs
       <h3 className="text-base font-bold text-white flex items-center justify-between">
         <span>Today</span>
         <span className="flex items-center gap-3">
-          <span className="text-xs text-text-secondary font-normal font-mono">{summary}</span>
+          <span className="text-xs text-text-secondary font-normal">
+            {summary.map(([figure, words], i) => (
+              <React.Fragment key={words}>{i > 0 && ' · '}<span className="font-mono text-white">{figure}</span>{words}</React.Fragment>
+            ))}
+          </span>
           <span role="group" aria-label="Show today" className="inline-flex rounded-lg border border-border-dark p-0.5 text-xs font-semibold">
             {([['Entries', false], ['By task', true]] as const).map(([label, value]) => (
               <button
@@ -102,6 +115,7 @@ export const TodayEntries: React.FC<{ session: ActiveSessionDTO | null; worklogs
         </span>
       </h3>
 
+      {two && <p className="text-xs text-text-secondary">{two.note}</p>}
       {entries.moveError && <p role="alert" className="text-xs text-accent-red">Not moved: {entries.moveError}</p>}
 
       <div className="overflow-x-auto">
@@ -146,34 +160,34 @@ export const TodayEntries: React.FC<{ session: ActiveSessionDTO | null; worklogs
                 </React.Fragment>
               );
             })}
-            {session && (
-              <tr className="bg-select">
+            {session && [session, ...others].map(task => (
+              <tr key={task.sessionId} className="bg-select">
                 {/* The rows' own pattern (C18, 2.1): key and title, the note
                     or a dash, a duration, HH:MM. */}
                 <td className={`${cell} text-text-primary`}>
                   <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                    <span className={`w-2 h-2 rounded-full ${session.status === 'TRACKING' ? 'bg-accent-green motion-safe:animate-pulse' : 'bg-accent-amber'}`} />
-                    {session.interruption
+                    <span className={`w-2 h-2 rounded-full ${task.status === 'TRACKING' ? 'bg-accent-green motion-safe:animate-pulse' : 'bg-accent-amber'}`} />
+                    {task.interruption
                       ? <span aria-hidden="true" className="text-accent-amber">⚡</span>
-                      : <span className="font-mono font-bold whitespace-nowrap">{session.taskKey}</span>}
-                    <span>{session.taskTitle}</span>
-                    {!session.interruption && hasTaskPage(session.isAdHoc ? ADHOC_PROJECT_ID : session.projectId, session.providerId) && (
-                      <TaskPageButton taskId={session.taskId} taskKey={session.taskKey} />
+                      : <span className="font-mono font-bold whitespace-nowrap">{task.taskKey}</span>}
+                    <span>{task.taskTitle}</span>
+                    {!task.interruption && hasTaskPage(task.isAdHoc ? ADHOC_PROJECT_ID : task.projectId, task.providerId) && (
+                      <TaskPageButton taskId={task.taskId} taskKey={task.taskKey} />
                     )}
                   </span>
                 </td>
-                <td className={`${cell} ${session.note ? 'text-text-primary' : 'text-text-secondary'}`}>
-                  {session.note || <><span aria-hidden="true">—</span><span className="sr-only">No note</span></>}
+                <td className={`${cell} ${task.note ? 'text-text-primary' : 'text-text-secondary'}`}>
+                  {task.note || <><span aria-hidden="true">—</span><span className="sr-only">No note</span></>}
                 </td>
-                <td className={`${cell} font-mono font-bold whitespace-nowrap ${session.status === 'TRACKING' ? 'text-accent-green' : 'text-accent-amber'}`}>
-                  {formatHoursAndMinutes(session.elapsedSeconds)}
-                  <span className="sr-only">{session.status === 'TRACKING' ? ', running' : ', paused'}</span>
+                <td className={`${cell} font-mono font-bold whitespace-nowrap ${task.status === 'TRACKING' ? 'text-accent-green' : 'text-accent-amber'}`}>
+                  {formatHoursAndMinutes(task.elapsedSeconds)}
+                  <span className="sr-only">{task.status === 'TRACKING' ? ', running' : ', paused'}</span>
                 </td>
-                <td className={`${cell} text-xs text-text-secondary font-mono`}>{formatHoursMinutes(new Date(session.startTimeUtc))}</td>
+                <td className={`${cell} text-xs text-text-secondary font-mono`}>{formatHoursMinutes(new Date(task.startTimeUtc))}</td>
                 <td className={cell} />
                 <td className={cell} />
               </tr>
-            )}
+            ))}
             {!session && worklogs.length === 0 && (
               <tr>
                 <td colSpan={6} className="py-6 text-center text-xs text-text-secondary">

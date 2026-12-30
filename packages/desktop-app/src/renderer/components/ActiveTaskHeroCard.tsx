@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Pause, Repeat, AlertTriangle, Zap, Link2, Square, History } from 'lucide-react';
+import { Play, Pause, Plus, Repeat, AlertTriangle, Zap, Link2, Square, History } from 'lucide-react';
 import { ActiveSessionDTO, TaskDTO } from '../../shared/dtos';
 import { triggerDesktopConfetti } from '../utils/confetti-fx';
 import { formatSeconds } from '../utils/formatters';
@@ -13,7 +13,10 @@ import { SessionTitle } from './SessionTitle';
 import { InterruptionDetails } from './InterruptionDetails';
 import { StopMenu } from './StopMenu';
 import { isAdHocSession } from '../../shared/interruption';
-import { StateWord, Verb } from '../../shared/words';
+import { alreadyStopped, MAIN_TASK, START_ALONGSIDE, StateWord, Verb } from '../../shared/words';
+import type { OpenTasks } from '../hooks/useOpenTasks';
+import { DISMISS_BUTTON } from './button-classes';
+import { OpenTaskList } from './OpenTaskList';
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { useSyncHealth } from '../hooks/usePrompts';
 
@@ -35,6 +38,10 @@ interface ActiveTaskHeroCardProps {
   onPrevious?: (task: TaskDTO) => void;
   /** The card above already says the task left: the badge would say it twice (2.1). */
   taskLeftAsked?: boolean;
+  /** The other tasks timed at once, and what their buttons do. */
+  openTasks?: OpenTasks;
+  /** Opens the task picker to start a task that stops nothing. */
+  onStartAlongside?: () => void;
 }
 
 /**
@@ -79,7 +86,9 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
   onAssign,
   onStopInterruption,
   onPrevious,
-  taskLeftAsked = false
+  taskLeftAsked = false,
+  openTasks,
+  onStartAlongside
 }) => {
   const { capabilities, providerName } = useProviderCapabilities();
   // Stop and Discard take away the button that had the focus: Start, which
@@ -100,12 +109,18 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
 
   // The provider this session's time goes to, not the active one (C2).
   const destination = session ? sendDestinationName(session.providerId, providerName) : null;
-  const keptHere = session ? isAdHocSession(session) || session.providerId === OWN_PROJECT_PROVIDER_ID || destination === null : false;
+  const isKeptHere = (task: ActiveSessionDTO) =>
+    isAdHocSession(task) || task.providerId === OWN_PROJECT_PROVIDER_ID || sendDestinationName(task.providerId, providerName) === null;
+  const keptHere = session ? isKeptHere(session) : false;
   // Done where the provider can move tasks, and for work kept here, where it
   // marks the task done locally. Unknown capabilities still offer it: the
   // provider's own refusal is the fallback, never a hidden Done.
-  const offerDone = keptHere || capabilities?.canTransition !== false;
-  const doneMeans = keptHere ? 'and marks it done here' : `and ${destination} moves it to its done state`;
+  const stopWords = (task: ActiveSessionDTO) => ({
+    offerDone: isKeptHere(task) || capabilities?.canTransition !== false,
+    doneMeans: isKeptHere(task) ? 'and marks it done here' : `and ${sendDestinationName(task.providerId, providerName)} moves it to its done state`
+  });
+  const others = openTasks?.others ?? [];
+  const several = others.length > 0;
   // No account yet: the time waits here, and saying "sent" was a promise
   // nothing could keep (second pass, F1).
   const notSetUp = useSyncHealth()?.state === 'not-configured';
@@ -140,6 +155,14 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
           >
             <span aria-hidden="true">●</span> {state}
           </span>
+          {several && (
+            <span
+              title="The bar, the Stream Deck and the shortcuts act on this task"
+              className="px-2 py-0.5 rounded-full border border-border-dark font-semibold whitespace-nowrap text-text-primary"
+            >
+              {MAIN_TASK}
+            </span>
+          )}
           {session && (
             <span className="flex items-center gap-1 text-text-secondary min-w-0">
               {interruption ? <span className="text-accent-amber"><span aria-hidden="true">⚡</span> Interruption</span> : <span className="font-mono">{session.taskKey}</span>}
@@ -258,8 +281,8 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
             )}
             <StopMenu
               session={session}
-              offerDone={offerDone}
-              doneMeans={doneMeans}
+              {...stopWords(session)}
+              othersContinue={several}
               onComplete={(comment, markDone) => { endedHere.current = true; onComplete(comment, markDone); }}
               onDiscard={() => { endedHere.current = true; onDiscard(); }}
               // The bar's DONE! is played by `session:complete` itself, once
@@ -275,11 +298,23 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
               <Zap className="w-4 h-4" />
               <span>{Verb.INTERRUPT}</span>
             </button>
-            <button type="button" onClick={onOpenTaskModal} className={PLAIN}>
+            <button
+              type="button"
+              onClick={onOpenTaskModal}
+              title={several ? `Only ${session.taskKey} stops. The other tasks continue` : undefined}
+              className={PLAIN}
+            >
               <Repeat className="w-4 h-4" />
               <span>{Verb.SWITCH} task</span>
             </button>
-            {previous && onPrevious && (
+            {onStartAlongside && !several && (
+              <button type="button" onClick={onStartAlongside} title={`Start another task; ${session.taskKey} goes on`} className={PLAIN}>
+                <Plus className="w-4 h-4" />
+                <span>{START_ALONGSIDE}…</span>
+              </button>
+            )}
+            {/* Going back to a task still timed alongside would stop this one: its row has "Make main". */}
+            {previous && onPrevious && !others.some(other => other.taskId === previous.id) && (
               <button
                 type="button"
                 onClick={() => onPrevious(previous)}
@@ -304,6 +339,23 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
           </>
         )}
       </div>
+
+      {openTasks?.gone && (
+        <div className="flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg border border-accent-amber/30 bg-accent-amber/10 text-xs text-text-primary">
+          <span>{alreadyStopped(openTasks.gone)}</span>
+          <button type="button" onClick={openTasks.clearGone} className={DISMISS_BUTTON}>OK</button>
+        </div>
+      )}
+      {openTasks && several && onStartAlongside && (
+        <OpenTaskList
+          tasks={others}
+          onAct={(task, action) => {
+            openTasks.act(task, action).catch(err => console.warn(`[ActiveTaskHeroCard] ${action} failed:`, err));
+          }}
+          onStartAlongside={onStartAlongside}
+          stopWords={stopWords}
+        />
+      )}
     </section>
   );
 };

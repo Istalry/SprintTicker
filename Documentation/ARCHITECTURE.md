@@ -121,7 +121,10 @@ the rows kept off. The Tasks place's rows start and switch through
 `pickTask` too, and its Stop is `session:complete` without Done, so the
 window has one finish flow. Both get the same web preferences and
 the same navigation lock (`secureAndLoad` in `index.ts`), so the second window
-cannot end up laxer than the first. `MiniWindowManager` owns the mini timer: it
+cannot end up laxer than the first. `MiniWindowManager` owns the mini timer.
+Its height follows its rows (`mini:set-height`, sized by `miniWindowHeight` in
+`shared/mini-window.ts`): it grows down, or up at the foot of the screen, and
+the place remembered stays the one the user chose. The manager
 builds it through an injected factory, remembers its position and whether it
 was open under the `mini_window` setting, and checks a saved position against
 the displays that exist now -- a monitor unplugged since would leave an
@@ -348,8 +351,10 @@ remembers it. `getCurrentSession()` answers the main one (or the running
 interruption), `getOpenSessions()` all of them, the main one first, and a
 command that names no session acts on the main one. So a surface that knows
 one session works unchanged; the others are reached by session id
-(`pauseSession(reason, id)`, `stopSession(…, { sessionId })`). Nothing in the
-window, the bar, the deck or the command line does so yet. The rules:
+(`pauseSession(reason, id)`, `stopSession(…, { sessionId })`). The window and
+the mini timer do so through `session:act` and `session:start-alongside`
+(`services/open-task-commands.ts`); the bar, the deck and the command line
+act on the main one only. The rules:
 
 - **A normal start replaces only the main task.** `startTask(…, { alongside:
   true })` replaces none. A task already open goes on, resumed if it was
@@ -362,7 +367,14 @@ window, the bar, the deck or the command line does so yet. The rules:
   leaves them paused for good (`releaseHolds`). Starting alongside is refused
   during an interruption, as every start there is.
 - **The tick runs while anything runs**, and is told only while the session
-  shown moves: with the main task paused, nothing on screen changes.
+  shown moves. With the main task paused and others running, the engine emits
+  `othersTick` instead, which reaches the windows and never the bar: its
+  frame has not changed, and a redraw there is two requests.
+- **An action names its session.** A button pressed in one window after the
+  task ended in another answers `success: false` and changes nothing, never
+  the task that took its place. The renderer (`useOpenTasks`) also ignores
+  clicks for 0.4 s after the rows move, so a double click cannot stop the
+  row that slid under the pointer.
 
 A worklog belongs to the day it began (`started_at_utc`), as Jira's `started`
 and OpenProject's `spentOn` file it; History and the end-of-day summary

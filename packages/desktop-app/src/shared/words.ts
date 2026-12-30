@@ -69,6 +69,40 @@ export const WhoseWord = {
   TEAMMATES: 'Teammates’'
 } as const;
 
+/**
+ * Several tasks timed at once (2026-12-30). *Alongside* is a start that
+ * stops nothing; the *main task* is the one the bar, the deck and the
+ * shortcuts act on.
+ */
+export const START_ALONGSIDE = 'Start alongside';
+export const ALONGSIDE = 'Alongside';
+export const ALONGSIDE_STARTED = 'started alongside';
+export const MAIN_TASK = 'Main task';
+export const MAKE_MAIN = 'Make main';
+
+/** A button's task was stopped in another window, on the bar or the deck, before the click. */
+export function alreadyStopped(taskKey: string): string {
+  return `${taskKey} was already stopped. No other task changed.`;
+}
+
+export const WORK_TIME = 'work time';
+
+/**
+ * A day's or a week's two figures, once tasks ran together: the work time
+ * counts each hour once, the time on tasks is every task's own. Null when
+ * they are the same to the minute, and one figure says it all.
+ */
+export function twoTotals(workSeconds: number, taskSeconds: number, format: (seconds: number) => string): { work: string; onTasks: string; note: string } | null {
+  // From the minutes shown, so the difference is what the reader subtracts.
+  const minutes = Math.floor(taskSeconds / 60) - Math.floor(workSeconds / 60);
+  if (minutes < 1) return null;
+  return {
+    work: format(workSeconds),
+    onTasks: format(taskSeconds),
+    note: `The difference is ${format(minutes * 60)}: tasks that ran at the same time count once in the work time.`
+  };
+}
+
 /** Union of the verb strings above. */
 export type VerbValue = (typeof Verb)[keyof typeof Verb];
 

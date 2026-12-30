@@ -11,7 +11,11 @@ import type { InterruptionSource } from '../../shared/interruption';
 import type { ActiveSessionDTO, StandupRunningDTO, TaskDTO } from '../../shared/dtos';
 import { FlowSettingKey } from '../../shared/flow-settings';
 import { formatHoursAndMinutes } from '../../shared/time-format';
-import { toPlaceLabel, undoCountdown, Verb } from '../../shared/words';
+import { alreadyStopped, toPlaceLabel, undoCountdown, Verb } from '../../shared/words';
+import { OPEN_TASKS_SHOWN } from '../../shared/open-tasks';
+import { MINI_FOOT_ROW_PX, MINI_MAIN_ROW_PX, miniWindowHeight } from '../../shared/mini-window';
+import { MiniTaskRows } from './MiniTaskRows';
+import { useAnnounce } from './LiveAnnouncer';
 import { SessionTitle } from './SessionTitle';
 import { useUndo } from './UndoBar';
 import { STARTED_AGO_CHOICES } from './InterruptionDetails';
@@ -104,7 +108,10 @@ function notYoursLabel(session: ActiveSessionDTO): string {
 /**
  * The always-on-top mini timer (S25): what the BUSY Bar shows, on screen.
  *
- * One row in a frameless window (`MINI_WINDOW_SIZE`). The whole row drags
+ * One row in a frameless window (`MINI_WINDOW_SIZE`), and one more for each
+ * task timed beside it (`MiniTaskRows`), the window growing with them: the
+ * height is asked of main, since the page cannot size its own window. The
+ * whole row drags
  * the window except the buttons, which opt out -- a button inside a drag
  * region swallows its clicks as the start of a drag. Picking a task opens
  * the picker window, which has the room this one does not.
@@ -122,7 +129,7 @@ function notYoursLabel(session: ActiveSessionDTO): string {
  * Lunch -- so someone without one sees what it would say.
  */
 export const MiniBar: React.FC = () => {
-  const { session, pause, resume, complete, discard, interrupt, stopInterruption, startTask } = useSession();
+  const { session, openTasks, pause, resume, complete, discard, interrupt, stopInterruption, startTask } = useSession();
   // During an interruption the task it interrupted waits paused (P6): Back
   // returns to it, Stop ends the interruption alone, and Interrupt is Another.
   const interruption = session?.interruption ?? null;
@@ -158,6 +165,25 @@ export const MiniBar: React.FC = () => {
   // "Started now ▾", per interruption: the next one starts at now again.
   const [startedAgo, setStartedAgo] = useState<{ id: string; minutes: number } | null>(null);
 
+  // Several tasks timed at once: five in all, then a button for the rest.
+  const { others } = openTasks;
+  const several = others.length > 0;
+  const [showAll, setShowAll] = useState(false);
+  const beside = OPEN_TASKS_SHOWN - 1;
+  const hidden = others.length - beside;
+  const rows = showAll ? others : others.slice(0, beside);
+  // A stop of one of several leaves a task in the row, so its Undo has a
+  // line of its own -- also when that stop left only one.
+  const [stoppedOneOfSeveral, setStoppedOneOfSeveral] = useState(false);
+  const undoable = undo.state && (undo.state.kind === 'stop' || undo.state.kind === 'discard') ? undo.state : null;
+  const undoFoot = session && (several || stoppedOneOfSeveral) ? undoable : null;
+  useAnnounce(undoFoot ? undoFoot.expiresAtUtc : null, undoFoot ? `${undoFoot.label}. ${Verb.UNDO} for ${undo.secondsLeft} seconds.` : '');
+  const feet = [hidden > 0, openTasks.gone !== null, undoFoot !== null].filter(Boolean).length;
+  const height = miniWindowHeight(rows.length, feet);
+  useEffect(() => {
+    window.electronAPI?.setMiniWindowHeight?.(height).catch(warn('Sizing the window'));
+  }, [height]);
+
   const tracking = session?.status === 'TRACKING';
   const paused = session?.status === 'PAUSED';
   const amber = asking || paused || interruption !== null || workingNow;
@@ -179,6 +205,7 @@ export const MiniBar: React.FC = () => {
   /** Runs an ending and closes the choice, whatever main answers. */
   const end = (label: string, action: () => Promise<unknown>) => () => {
     setEnding(null);
+    if (several) setStoppedOneOfSeveral(true);
     run(label, action)();
   };
 
@@ -194,7 +221,7 @@ export const MiniBar: React.FC = () => {
     api.moveInterruptionStart(new Date(Date.now() - minutes * 60_000).toISOString()).catch(warn('Setting the start'));
   };
 
-  const goPrevious = previous && !interruption && previous.id !== session?.taskId
+  const goPrevious = previous && !interruption && previous.id !== session?.taskId && !others.some(other => other.taskId === previous.id)
     ? run(`${Verb.PREVIOUS} task`, () => startTask(previous.id, false, previous.title))
     : null;
 
@@ -333,7 +360,7 @@ export const MiniBar: React.FC = () => {
   const switchButton = (
     <button
       type="button"
-      title={session ? `${Verb.SWITCH} task` : `${Verb.START} a task`}
+      title={session ? 'Switch task, or start one alongside' : `${Verb.START} a task`}
       aria-label={session ? 'Switch task' : 'Start a task'}
       className={button}
       onClick={run('Open the task picker', () => api.openTaskPicker())}
@@ -476,7 +503,9 @@ export const MiniBar: React.FC = () => {
   };
 
   return (
-    <div className="h-screen w-screen flex items-center gap-3 pr-2 bg-dark-800 border border-border-dark rounded-lg overflow-hidden select-none [-webkit-app-region:drag]">
+    <div className="h-screen w-screen flex flex-col bg-dark-800 border border-border-dark rounded-lg overflow-hidden select-none [-webkit-app-region:drag]">
+    {/* The main row, in the window's own border: 56 px with it. */}
+    <div className="shrink-0 flex items-center gap-3 pr-2" style={{ height: MINI_MAIN_ROW_PX - 2 }}>
       <div className={`self-stretch w-1.5 shrink-0 ${stripe}`} aria-hidden="true" />
 
       {screenIcon && <ScreenIcon icon={screenIcon} className="w-8 h-8" />}
@@ -557,6 +586,42 @@ export const MiniBar: React.FC = () => {
           {!choosing && <div className="flex items-center">{buttons()}</div>}
         </>
       )}
+    </div>
+
+    {several && (
+      <MiniTaskRows
+        tasks={rows}
+        // Interrupt, Switch and Close, then the two that come and go.
+        mainButtonsAfterStop={3 + (goPrevious ? 1 : 0) + (session && isAdHocSession(session) ? 1 : 0)}
+        onAct={(task, action) => {
+          if (action === 'stop' || action === 'done' || action === 'discard') setStoppedOneOfSeveral(true);
+          openTasks.act(task, action).catch(warn(`${action} ${task.taskKey}`));
+        }}
+      />
+    )}
+    {hidden > 0 && (
+      <button
+        type="button"
+        aria-expanded={showAll}
+        onClick={() => setShowAll(current => !current)}
+        style={{ height: MINI_FOOT_ROW_PX }}
+        className="shrink-0 px-4 text-left text-[11px] font-bold text-text-secondary hover:text-white hover:bg-dark-700 border-t border-border-dark [-webkit-app-region:no-drag]"
+      >
+        {showAll ? 'Show less' : `Show ${hidden} more`}
+      </button>
+    )}
+    {openTasks.gone && (
+      <div style={{ height: MINI_FOOT_ROW_PX }} className="shrink-0 flex items-center justify-between gap-3 pl-4 pr-2 text-[11px] text-text-primary bg-accent-amber/10 border-t border-border-dark">
+        <span className="truncate">{alreadyStopped(openTasks.gone)}</span>
+        <button type="button" onClick={openTasks.clearGone} className={`${choice} py-0.5 text-text-secondary hover:text-white hover:bg-dark-700`}>OK</button>
+      </div>
+    )}
+    {undoFoot && (
+      <div role="group" aria-label="Undo" style={{ height: MINI_FOOT_ROW_PX }} className="shrink-0 flex items-center justify-between gap-3 pl-4 pr-2 text-[11px] text-text-primary border-t border-border-dark">
+        <span className="truncate">{undoFoot.label} · <span className="text-text-secondary">{undoCountdown(undoFoot.outcome, undo.secondsLeft)}</span></span>
+        <button type="button" onClick={undo.run} className={`${choice} py-0.5 bg-primary text-dark-900 hover:bg-white`}>{Verb.UNDO}</button>
+      </div>
+    )}
     </div>
   );
 };

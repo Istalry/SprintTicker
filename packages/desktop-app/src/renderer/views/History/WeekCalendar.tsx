@@ -18,6 +18,7 @@ import { workTimeSeconds } from '../../../shared/worked-time';
 import type { WorklogCorrectionDTO } from '../../../shared/worklog-correction';
 import { EntryAction, useEntryActions } from '../../components/EntryActions';
 import { EntryBlock } from '../../components/EntryBlock';
+import { readRunning, RunningSpan, runningSpans } from '../../utils/running-spans';
 import { AddTimeStart, toLocalInput } from '../../components/AddTimeDialog';
 import { formatHoursAndMinutes, formatHoursMinutes, formatWeekday } from '../../utils/formatters';
 import { useProviderCapabilities } from '../../hooks/useProviderCapabilities';
@@ -32,8 +33,6 @@ const MINUTE_PX = CALENDAR_HOUR_PX / 60;
 const BLOCK_MIN_PX = 14;
 /** That height as time: what a block takes up, so blocks are placed side by side by it. */
 const BLOCK_MIN_SECONDS = (BLOCK_MIN_PX / MINUTE_PX) * 60;
-/** The running session among a day's entries, placed with them; no worklog has this id. */
-const RUNNING_ID = 'running-session';
 /** Weekdays shown even when empty: Monday to Friday. A weekend shows when it has time. */
 const WEEKDAYS_SHOWN = 5;
 
@@ -41,7 +40,7 @@ interface WeekRead {
   monday: string;
   entries: WorklogDTO[];
   schedule: ScheduleSettingsDTO | null;
-  running: (Span & { label: string }) | null;
+  running: RunningSpan[];
   readAtMs: number;
 }
 
@@ -102,24 +101,22 @@ export const WeekCalendar: React.FC<{
     Promise.all([
       api?.getWorklogsRange ? api.getWorklogsRange(monday, sunday) : Promise.resolve([]),
       api?.getScheduleSettings ? api.getScheduleSettings().catch(() => null) : Promise.resolve(null),
-      thisWeek && api?.getCurrentSession ? api.getCurrentSession().catch(() => null) : Promise.resolve(null)
+      thisWeek ? readRunning() : Promise.resolve(null)
     ]).then(
-      ([logs, schedule, session]) => {
+      ([logs, schedule, open]) => {
         if (!current) return;
         const readAtMs = Date.now();
         setRead({
           monday,
           entries: logs,
           schedule,
-          running: session
-            ? { startMs: Date.parse(session.startTimeUtc), endMs: readAtMs, label: session.interruption ? '⚡' : session.taskKey }
-            : null,
+          running: open ? runningSpans(open, readAtMs) : [],
           readAtMs
         });
       },
       err => {
         console.error('[WeekCalendar] Failed to read the week of', monday, err);
-        if (current) setRead({ monday, entries: [], schedule: null, running: null, readAtMs: Date.now() });
+        if (current) setRead({ monday, entries: [], schedule: null, running: [], readAtMs: Date.now() });
       }
     );
     return () => { current = false; };
@@ -131,7 +128,7 @@ export const WeekCalendar: React.FC<{
   const keyOf = (ms: number) => localDateKey(new Date(ms));
   const withTime = new Set(entries.map(e => keyOf(Date.parse(e.startedAtUtc))));
   const dayKeys = allDays.filter((key, i) => i < WEEKDAYS_SHOWN || withTime.has(key));
-  const hours = calendarHours([...entries.map(spanOf), ...(read.running ? [read.running] : [])], workingHours(read.schedule, dayKeys));
+  const hours = calendarHours([...entries.map(spanOf), ...read.running], workingHours(read.schedule, dayKeys));
   const gridHeight = (hours.end - hours.start) * CALENDAR_HOUR_PX;
   const today = localDateKey();
   const byId = new Map(entries.map(e => [e.id, e]));
@@ -222,8 +219,8 @@ export const WeekCalendar: React.FC<{
               const dayStart = dateOf(key);
               const dayEntries = entries.filter(e => keyOf(Date.parse(e.startedAtUtc)) === key);
               const window = read.schedule ? workingWindow(dayStart, read.schedule) : null;
-              const running = read.running && keyOf(read.running.startMs) === key ? read.running : null;
-              const covered = [...dayEntries.map(spanOf), ...(running ? [running] : [])];
+              const running = read.running.filter(task => keyOf(task.startMs) === key);
+              const covered = [...dayEntries.map(spanOf), ...running];
               const untilMs = key === today ? read.readAtMs : key > today ? dayStart.getTime() : undefined;
               const gaps = window ? dayGaps(window, covered, untilMs) : [];
               const at = (span: Span) => {
@@ -266,33 +263,35 @@ export const WeekCalendar: React.FC<{
                       style={{ top: Math.min(drag.fromY, drag.fromY + drag.dy) - drag.box.top, height: Math.abs(drag.dy) }}
                     />
                   )}
-                  {placeDay<WorklogDTO | (TimedEntry & { runningLabel: string })>(
+                  {placeDay<WorklogDTO | (TimedEntry & { running: RunningSpan })>(
                     [
                       ...dayEntries,
                       // Placed with the entries, never under them: short blocks
                       // drawn over the running one hid it (2.0.2).
-                      ...(running
-                        ? [{ id: RUNNING_ID, startedAtUtc: new Date(running.startMs).toISOString(), durationSeconds: (running.endMs - running.startMs) / 1000, runningLabel: running.label }]
-                        : [])
+                      ...running.map(task => ({
+                        id: task.sessionId, startedAtUtc: new Date(task.startMs).toISOString(), durationSeconds: (task.endMs - task.startMs) / 1000, running: task
+                      }))
                     ],
                     BLOCK_MIN_SECONDS
                   ).map(({ entry, column, columns }) => {
-                    if ('runningLabel' in entry && running) {
-                      const place = at(running);
+                    if ('running' in entry) {
+                      const task = entry.running;
+                      const place = at(task);
                       return (
                         <div
-                          key={RUNNING_ID}
+                          key={task.sessionId}
+                          data-column={column}
                           role="img"
-                          aria-label={`${running.label} running since ${clock(running.startMs)}`}
-                          className="absolute rounded bg-accent-green/20 border border-accent-green px-1.5 text-[11px] text-white overflow-hidden"
+                          aria-label={`${task.label} ${task.paused ? 'paused, started at' : 'running since'} ${clock(task.startMs)}`}
+                          className={`absolute rounded border ${task.paused ? 'bg-accent-amber/10 border-accent-amber' : 'bg-accent-green/20 border-accent-green'} px-1.5 text-[11px] text-white overflow-hidden`}
                           style={{ top: place.top, height: place.height, left: `calc(${(column / columns) * 100}% + 2px)`, width: `calc(${100 / columns}% - 4px)` }}
                           onPointerDown={e => e.stopPropagation()}
                         >
-                          <span className="font-mono font-bold">{running.label}</span> running
+                          <span className="font-mono font-bold">{task.label}</span> {task.paused ? 'paused' : 'running'}
                         </div>
                       );
                     }
-                    const log = entry as WorklogDTO;
+                    const log = entry;
                     const span = spanOf(log);
                     // What it is becoming, while a drag or the arrows change it: drawn
                     // in its own column, with the days it crossed as a shift.
@@ -319,6 +318,7 @@ export const WeekCalendar: React.FC<{
                         key={log.id}
                         log={log}
                         axis="y"
+                        column={column}
                         name={`${label(log)} ${log.taskTitle ?? ''}, ${times}${held ? ', held by an overlap' : ''}`}
                         style={{
                           top: place.top,

@@ -42,8 +42,9 @@ describe('Work time in the window', () => {
 
     // 9 to 10 with two entries, 10 to 11 with two tasks running.
     const region = screen.getByRole('region', { name: "Today's entries" });
-    expect(region.textContent).toContain('2h');
-    expect(region.textContent).not.toMatch(/3h|4h/);
+    // The tasks have 1h + 1h + 1h + 30m of their own, said apart.
+    expect(region.textContent).toContain('2h 00m work time · 3h 30m on tasks · 2h 00m sent');
+    expect(region.textContent).not.toMatch(/4h/);
   });
 
   it('Timeline_LoggedOnce', () => {
@@ -68,10 +69,10 @@ describe('Work time in the window', () => {
     });
     render(<WeekCalendar monday="2026-11-16" revision={0} onChanged={vi.fn()} onAdd={vi.fn()} />);
     const calendar = await screen.findByRole('region', { name: 'The week as a calendar' });
-    expect(within(calendar).getByRole('heading', { level: 3 }).textContent).toBe('1h 00m · 2 tasks · 2 entries');
+    expect(within(calendar).getByRole('heading', { level: 3 }).textContent).toBe('1h 00m work time · 2h 00m on 2 tasks · 2 entries');
     // The day's header, before the two blocks.
     expect(within(calendar).getAllByText('1h 00m').filter(e => e.className.includes('ml-2'))).toHaveLength(1);
-    expect(within(calendar).queryByText('2h 00m')).toBeNull();
+    expect(within(calendar).queryAllByText('2h 00m').filter(e => !e.closest('h3'))).toHaveLength(0);
   });
 
   it('EndMyDay_LoggedOnce_EachTaskIsSentInFull', async () => {
@@ -84,7 +85,7 @@ describe('Work time in the window', () => {
     });
     render(<EndMyDayDialog isOpen onClose={vi.fn()} onLater={vi.fn()} onEnded={vi.fn()} onCheckGaps={vi.fn()} />);
     // Worked 9 to 11. At the provider 1h + 1h, and 1h + 30m to send.
-    expect(await screen.findByText('2h 00m logged · 2h 00m sent to OpenProject · 1h 30m to send')).toBeTruthy();
+    expect(await screen.findByText((_text, element) => element?.tagName === 'P' && element.textContent === '2h 00m work time · 3h 30m on tasks · 2h 00m sent to OpenProject · 1h 30m to send')).toBeTruthy();
   });
 
   it('CheckMyWeek_LoggedOnce', async () => {

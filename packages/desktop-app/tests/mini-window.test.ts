@@ -36,6 +36,7 @@ vi.mock('electron', () => ({
 }));
 
 import { ipcMain } from 'electron';
+import type { ActiveSessionDTO, ProjectDTO } from '../src/shared/dtos';
 
 const PRIMARY: Rectangle = { x: 0, y: 0, width: 1920, height: 1040 };
 const SECOND: Rectangle = { x: 1920, y: 0, width: 1280, height: 1024 };
@@ -61,6 +62,8 @@ class FakeMiniWindow implements MiniWindowLike {
   showInactive(): void { this.shownInactive(); }
   focus(): void { this.focused(); }
   getBounds(): Rectangle { return this.bounds; }
+  /** As Windows does: a move by the app is reported like one by the user. */
+  setBounds(bounds: Rectangle): void { this.bounds = { ...bounds }; this.fire('moved'); }
   setAlwaysOnTop(flag: boolean, level?: string): void { this.onTop(flag, level); }
   moveTop(): void { this.movedTop(); }
   on(event: 'moved' | 'closed' | 'blur', listener: () => void): this {
@@ -123,6 +126,57 @@ describe('MiniWindowManager', () => {
       },
       settings,
       appHasFocus: () => appFocused
+    });
+  });
+
+  describe('growing with the open tasks', () => {
+    const top = PRIMARY.y + 100;
+    const bottom = PRIMARY.y + PRIMARY.height;
+
+    it('SetHeight_RoomBelow_GrowsDown_AndComesBack', () => {
+      manager.open();
+      created[0].moveTo(PRIMARY.x + 10, top);
+
+      manager.setHeight(136);
+      expect(created[0].bounds).toEqual({ x: PRIMARY.x + 10, y: top, width: MINI_WINDOW_SIZE.width, height: 136 });
+      manager.setHeight(56);
+      expect(created[0].bounds).toEqual({ x: PRIMARY.x + 10, y: top, ...MINI_WINDOW_SIZE });
+    });
+
+    it('SetHeight_AtTheScreensBottom_GrowsUp_AndTheRememberedPlaceStays', () => {
+      manager.open();
+      const home = { x: PRIMARY.x + 10, y: bottom - 56 };
+      created[0].moveTo(home.x, home.y);
+
+      manager.setHeight(324);
+
+      expect(created[0].bounds.y + created[0].bounds.height).toBe(bottom);
+      expect(settings.stored()).toMatchObject(home);
+      manager.setHeight(56);
+      expect(created[0].bounds).toEqual({ ...home, ...MINI_WINDOW_SIZE });
+    });
+
+    it('SetHeight_MovedWhileTall_StaysWhereItWasPut', () => {
+      manager.open();
+      manager.setHeight(136);
+      created[0].moveTo(PRIMARY.x + 50, top);
+
+      manager.setHeight(56);
+
+      expect(created[0].bounds).toEqual({ x: PRIMARY.x + 50, y: top, ...MINI_WINDOW_SIZE });
+      expect(settings.stored()).toMatchObject({ x: PRIMARY.x + 50, y: top });
+    });
+
+    it('SetHeight_AnyRequest_NeverOutOfTheScreen', () => {
+      manager.setHeight(136); // Not open: nothing to size.
+      displays = [{ x: 0, y: 0, width: 1280, height: 300 }];
+      manager.open();
+
+      manager.setHeight(1_000_000);
+      expect(created[0].bounds).toMatchObject({ y: 0, height: 300 });
+      manager.setHeight(3);
+      expect(created[0].bounds.height).toBe(56);
+      expect(() => manager.setHeight(Number.NaN)).toThrow();
     });
   });
 
@@ -391,6 +445,7 @@ describe('IPCHandlerRegistry with the mini timer', () => {
     return {
       isOpen: () => open,
       toggle: () => { open = !open; return open; },
+      setHeight: vi.fn(),
       subscribe: listener => { listeners.push(listener); return () => undefined; },
       emit: value => { open = value; listeners.forEach(l => l(value)); }
     };
@@ -441,6 +496,35 @@ describe('IPCHandlerRegistry with the mini timer', () => {
     expect(await handlerFor(IPCChannel.MINI_TOGGLE)({})).toBe(true);
     expect(await handlerFor(IPCChannel.MINI_IS_OPEN)({})).toBe(true);
     expect(await handlerFor(IPCChannel.MINI_TOGGLE)({})).toBe(false);
+  });
+
+  it('MiniSetHeight_ANumber_ReachesTheWindow_AnythingElseIsRefused', async () => {
+    const controller = fakeController();
+    buildRegistry({ miniWindow: controller });
+
+    await handlerFor(IPCChannel.MINI_SET_HEIGHT)({}, 136);
+    expect(controller.setHeight).toHaveBeenCalledWith(136);
+    await expect(handlerFor(IPCChannel.MINI_SET_HEIGHT)({}, '136')).rejects.toThrow();
+    expect(controller.setHeight).toHaveBeenCalledTimes(1);
+  });
+
+  it('OpenSessions_EveryWindowIsToldOfEachChange_AndMayActOnOne', async () => {
+    const window = fakeWindow();
+    buildRegistry({ getWindow: () => window });
+    new ProjectRepository(dbConn).saveProject({ id: 'P', key: 'P', name: 'P', providerId: 'sprintticker' } as ProjectDTO);
+    for (const id of ['A', 'B']) {
+      new TaskRepository(dbConn).saveTask({ id, projectId: 'P', key: `${id}-1`, title: id, status: 'todo' });
+    }
+    const told = () => (vi.mocked(window.webContents.send).mock.calls.filter(([channel]) => channel === IPCChannel.ON_OPEN_SESSIONS_UPDATED).at(-1)?.[1] as ActiveSessionDTO[]).map(s => `${s.taskId}:${s.status}`);
+
+    await handlerFor(IPCChannel.START_ALONGSIDE)({}, { taskId: 'A' });
+    await handlerFor(IPCChannel.START_ALONGSIDE)({}, { taskId: 'B' });
+    expect(told()).toEqual(['B:TRACKING', 'A:TRACKING']);
+    const open = (await handlerFor(IPCChannel.GET_OPEN_SESSIONS)({})) as ActiveSessionDTO[];
+    await handlerFor(IPCChannel.ACT_ON_SESSION)({}, open[1].sessionId, 'pause');
+    expect(told()).toEqual(['B:TRACKING', 'A:PAUSED']);
+    expect(await handlerFor(IPCChannel.ACT_ON_SESSION)({}, 'no-such-session', 'stop')).toEqual({ success: false, seconds: 0 });
+    expect(told()).toEqual(['B:TRACKING', 'A:PAUSED']);
   });
 
   it('Broadcast_ReachesEveryLiveWindowAndSkipsADestroyedOne', () => {

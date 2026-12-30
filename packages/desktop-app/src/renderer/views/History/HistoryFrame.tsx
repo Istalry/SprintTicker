@@ -1,6 +1,8 @@
 import React from 'react';
 import { WorklogDTO } from '../../../shared/dtos';
 import { summarizeDay } from '../../../shared/day-summary';
+import { ranTogether } from '../../../shared/worked-time';
+import { twoTotals, WORK_TIME } from '../../../shared/words';
 import { countOf, formatHoursAndMinutes } from '../../utils/formatters';
 
 /** "+ Add time", the same button in every view that adds time. */
@@ -20,16 +22,23 @@ export const HistoryToolbar: React.FC<{
   children?: React.ReactNode;
 }> = ({ entries, status, children }) => {
   const summary = summarizeDay(entries);
+  // Tasks that ran together: the work time first, then every task's own.
+  const two = ranTogether(entries)
+    ? twoTotals(summary.totalSeconds, summary.tasks.reduce((sum, task) => sum + task.seconds, 0), formatHoursAndMinutes)
+    : null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h3 className="text-base font-bold text-white">
-        <span className="font-mono">{formatHoursAndMinutes(summary.totalSeconds)}</span>
-        <span className="text-text-secondary font-normal"> · {countOf(summary.tasks.length, 'task')} · {countOf(summary.entries, 'entry', 'entries')}</span>
+        <span className="font-mono">{two ? two.work : formatHoursAndMinutes(summary.totalSeconds)}</span>
+        <span className="text-text-secondary font-normal">
+          {two && <> {WORK_TIME} · <span className="font-mono text-white">{two.onTasks}</span> on</>}{two ? ' ' : ' · '}{countOf(summary.tasks.length, 'task')} · {countOf(summary.entries, 'entry', 'entries')}
+        </span>
       </h3>
       <div className="flex flex-wrap items-center gap-3">
         {status && <span className="text-xs text-text-secondary">{status}</span>}
         {children}
       </div>
+      {two && <p className="basis-full text-xs text-text-secondary">{two.note}</p>}
     </div>
   );
 };

@@ -6,3 +6,26 @@
  * into the mini timer's small always-on-top window (`MINI_WINDOW_SIZE`).
  */
 export const MINI_WINDOW_HASH = 'mini';
+
+/**
+ * The mini timer's heights, in CSS pixels. The renderer asks main for the
+ * height its rows need, and main holds the request to the same bounds.
+ */
+export const MINI_MAIN_ROW_PX = 56;
+/** Another open task. */
+export const MINI_TASK_ROW_PX = 40;
+/** "Show 2 more", Undo, or a word about a task already stopped. */
+export const MINI_FOOT_ROW_PX = 28;
+/** An icon button: a 16 px icon with 6 px around it. */
+export const MINI_ICON_PX = 28;
+/** The room after a row's last button. */
+export const MINI_ROW_END_PX = 8;
+/** The other tasks scroll past this: eight of them. */
+export const MINI_LIST_MAX_PX = 8 * MINI_TASK_ROW_PX;
+/** The most the window is ever asked for: every kind of foot at once. */
+export const MINI_WINDOW_MAX_PX = MINI_MAIN_ROW_PX + MINI_LIST_MAX_PX + 3 * MINI_FOOT_ROW_PX;
+
+/** The height of the mini timer with `tasks` rows under the main one, and `feet` lines under those. */
+export function miniWindowHeight(tasks: number, feet: number): number {
+  return MINI_MAIN_ROW_PX + Math.min(tasks * MINI_TASK_ROW_PX, MINI_LIST_MAX_PX) + feet * MINI_FOOT_ROW_PX;
+}

@@ -1219,6 +1219,21 @@ Each phase's status is kept in the plan's last section, not here.
 
 Ordered; each says what has to be true first.
 
+- **Several tasks timed at once** (asked and approved 2026-12-30). Six parts,
+  in this order; the bar and the Stream Deck come last.
+  1. The engine keeps several sessions open: **done**.
+  2. A day's total counts each hour once: **done**.
+  3. The window and the mini timer list, start and stop each task: **built**,
+     every check run, waiting for the user's own trial.
+  4. An interruption can run alongside the other tasks instead of pausing
+     them: planned. The design needs a review first.
+  5. The `sprintticker` command and its MCP server: planned.
+  6. The bar and the Stream Deck: planned.
+
+  **Before a release:** `pnpm db:check-migration` on the user's data, since
+  2.1.0 cannot open the database afterwards, and `pnpm docs:images` for the
+  guide's pictures.
+
 - **Work of your own on the fly, one line per task, a calendar** (a user's
   feedback on 2.0.1-rc2, decided 2026-11-24). The design and the user's
   answers are [LOCAL-WORK-AND-CALENDAR.md](Documentation/LOCAL-WORK-AND-CALENDAR.md):

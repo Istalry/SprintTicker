@@ -3,6 +3,7 @@ import { DatabaseConnection } from '../src/main/db/database-connection';
 import { ProjectRepository } from '../src/main/db/repositories/project-repository';
 import { TaskRepository } from '../src/main/db/repositories/task-repository';
 import { WorklogRepository } from '../src/main/db/repositories/worklog-repository';
+import { localDateKey } from '../src/shared/local-date';
 
 describe('Project & Task Management and Worklog History Unit Tests', () => {
   let dbConn: DatabaseConnection;
@@ -85,7 +86,8 @@ describe('Project & Task Management and Worklog History Unit Tests', () => {
 
   it('WorklogRepository_GetWorklogsByDateAndDailySummary_ReturnsAggregatedMetrics', () => {
     const nowIso = new Date().toISOString();
-    const todayStr = nowIso.split('T')[0];
+    // The local day, as the hours below are: the UTC one is yesterday's just after midnight.
+    const todayStr = localDateKey();
     // One after the other: a day counts the minutes two entries share once.
     const [first, second] = [9, 10].map(hour => new Date(new Date().setHours(hour, 0, 0, 0)).toISOString());
     taskRepo.saveTask({ id: 'PROJ-101', projectId: 'PROJ', key: 'PROJ-101', title: 'Dash mechanics', status: 'todo' });

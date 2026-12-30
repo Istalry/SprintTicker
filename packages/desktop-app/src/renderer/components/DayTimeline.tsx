@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ScheduleSettingsDTO, WorklogDTO } from '../../shared/dtos';
-import { draggedEntry } from '../../shared/calendar';
+import { draggedEntry, placeDay } from '../../shared/calendar';
 import { dayGaps, gapSeconds, Span, spanOf, workingWindow } from '../../shared/day-gaps';
 import type { WorklogCorrectionDTO } from '../../shared/worklog-correction';
 import { workTimeSeconds } from '../../shared/worked-time';
@@ -8,6 +8,7 @@ import { formatHoursAndMinutes, formatHoursMinutes } from '../utils/formatters';
 import { describeTimes, PointerDrag, stepOf, useEntryCorrection, useEntryNudge, usePointerDrag } from '../hooks/useEntryEditing';
 import { EntryAction } from './EntryActions';
 import { EntryBlock } from './EntryBlock';
+import type { RunningSpan } from '../utils/running-spans';
 
 /** Hours between the axis's marks. */
 const TICK_HOURS = 2;
@@ -23,17 +24,17 @@ const HATCH: React.CSSProperties = {
   backgroundImage: 'repeating-linear-gradient(135deg, rgba(255,255,255,0.14) 0 3px, transparent 3px 7px)'
 };
 
-export interface RunningSpan extends Span {
-  label: string;
-}
+/** The strip's height for one lane, and what each further one adds, in pixels. */
+const STRIP_PX = 40;
+const LANE_PX = 24;
 
 interface DayTimelineProps {
   /** The day, at local midnight or any time in it. */
   day: Date;
   entries: readonly WorklogDTO[];
   schedule: ScheduleSettingsDTO | null;
-  /** The session running, on today: covered, not untracked. */
-  running?: RunningSpan | null;
+  /** What is timed now, on today: covered, not untracked. */
+  running?: readonly RunningSpan[];
   /** On today, now: the rest of the day is not missing yet. */
   untilMs?: number;
   onGap: (gap: Span) => void;
@@ -48,6 +49,7 @@ interface DayTimelineProps {
 }
 
 const clock = (ms: number) => formatHoursMinutes(new Date(ms));
+const lengthOf = (span: Span) => ({ durationSeconds: (span.endMs - span.startMs) / 1000 });
 
 /**
  * The day as a strip (S14b, P9b): its working hours, each entry a block
@@ -62,7 +64,7 @@ const clock = (ms: number) => formatHoursMinutes(new Date(ms));
  * the first click, the one view of three that did.
  */
 export const DayTimeline: React.FC<DayTimelineProps> = ({
-  day, entries, schedule, running = null, untilMs, onGap, selectedId, onSelect, onAction, onChanged, providerName
+  day, entries, schedule, running = [], untilMs, onGap, selectedId, onSelect, onAction, onChanged, providerName
 }) => {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const correction = useEntryCorrection(onChanged);
@@ -71,7 +73,7 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
 
   const window = schedule ? workingWindow(day, schedule) : null;
   const spans = entries.map(entry => ({ entry, ...spanOf(entry) }));
-  const covered: Span[] = [...spans, ...(running ? [running] : [])];
+  const covered: Span[] = [...spans, ...running];
   if (!window && covered.length === 0) return null;
 
   const fromMs = Math.min(window?.startMs ?? Infinity, ...covered.map(s => s.startMs));
@@ -90,6 +92,19 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
   const wide = (span: Span) => (span.endMs - span.startMs) / length >= LABEL_MIN_SHARE;
   /** The minutes a drag went along the strip: its width is the day shown. */
   const minutesOf = (drag: PointerDrag) => (drag.box.width > 0 ? (drag.dx / drag.box.width) * (length / 60_000) : 0);
+
+  // What ran at the same time has a lane each, one above the other: drawn on
+  // one line, the second entry covered the first.
+  const lanes = new Map(placeDay([
+    ...entries.map(entry => ({ ...entry, ...lengthOf(spanOf(entry)) })),
+    ...running.map(r => ({ id: r.sessionId, startedAtUtc: new Date(r.startMs).toISOString(), ...lengthOf(r) }))
+  ]).map(({ entry, column, columns }) => [entry.id, { column, columns }]));
+  const deepest = Math.max(1, ...[...lanes.values()].map(lane => lane.columns));
+  /** Its lane's place in the strip; alone, the whole height. */
+  const laneOf = (id: string): React.CSSProperties => {
+    const { column, columns } = lanes.get(id) ?? { column: 0, columns: 1 };
+    return { top: `calc(${(column / columns) * 100}% + ${column === 0 ? 4 : 1}px)`, height: `calc(${100 / columns}% - ${columns === 1 ? 8 : 5}px)` };
+  };
 
   const gaps = window ? dayGaps(window, covered, untilMs) : [];
   const logged = workTimeSeconds(entries);
@@ -133,7 +148,8 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
 
       <div
         data-track
-        className="relative h-10 rounded-lg bg-dark-900 border border-border-dark"
+        className="relative rounded-lg bg-dark-900 border border-border-dark"
+        style={{ height: STRIP_PX + (deepest - 1) * LANE_PX }}
         onPointerDown={() => {
           onSelect(null);
           setMenuFor(null);
@@ -174,8 +190,8 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
               log={entry}
               axis="x"
               name={`${entry.taskKey ?? entry.taskId} ${entry.taskTitle ?? ''}, ${times}`}
-              style={place(shown ? spanOf(shown) : span)}
-              className="inset-y-1"
+              style={{ ...place(shown ? spanOf(shown) : span), ...laneOf(entry.id) }}
+              column={lanes.get(entry.id)?.column}
               buttonClassName={`block rounded border text-[10px] font-mono font-bold truncate px-1 ${
                 entry.fromInterruption
                   ? 'bg-accent-amber/15 border-accent-amber/40 text-accent-amber hover:bg-accent-amber/25'
@@ -207,15 +223,16 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
             </EntryBlock>
           );
         })}
-        {running && (
+        {running.map(task => (
           <div
-            title={`${running.label} · running`}
-            style={place(running)}
-            className="absolute inset-y-1 rounded border border-accent-green/50 bg-accent-green/15 text-[10px] font-mono font-bold text-accent-green truncate px-1 flex items-center"
+            key={task.sessionId}
+            title={`${task.label} · ${task.paused ? 'paused' : 'running'}`}
+            style={{ ...place(task), ...laneOf(task.sessionId) }}
+            className={`absolute rounded border text-[10px] font-mono font-bold truncate px-1 flex items-center ${task.paused ? 'border-accent-amber/60 bg-accent-amber/10 text-accent-amber' : 'border-accent-green/50 bg-accent-green/15 text-accent-green'}`}
           >
-            {wide(running) && running.label}
+            {wide(task) && task.label}
           </div>
-        )}
+        ))}
       </div>
 
       <div className="relative h-4 text-[10px] text-text-secondary font-mono">

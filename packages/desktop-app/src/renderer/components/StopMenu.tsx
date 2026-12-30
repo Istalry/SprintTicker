@@ -19,6 +19,10 @@ export interface StopMenuProps {
   onDiscard: () => void;
   /** Played on Done in the window; the bar's scene is the stop's own. */
   onDoneCelebrate?: () => void;
+  /** Small, and named by its task: for a row of the tasks running alongside. */
+  compact?: boolean;
+  /** Other tasks are open, and go on whatever is chosen here: Discard says so. */
+  othersContinue?: boolean;
 }
 
 /**
@@ -28,7 +32,7 @@ export interface StopMenuProps {
  * and the two that change more than the time ask first -- Done when the
  * task has left the user's list, Discard always.
  */
-export const StopMenu: React.FC<StopMenuProps> = ({ session, offerDone, doneMeans, onComplete, onDiscard, onDoneCelebrate }) => {
+export const StopMenu: React.FC<StopMenuProps> = ({ session, offerDone, doneMeans, onComplete, onDiscard, onDoneCelebrate, compact = false, othersContinue = false }) => {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -40,21 +44,24 @@ export const StopMenu: React.FC<StopMenuProps> = ({ session, offerDone, doneMean
         type="button"
         onClick={() => onComplete(undefined, false)}
         title="Stop the timer: the time is logged and sent after 10s to undo; the task stays open"
-        className="flex items-center space-x-2 pl-5 pr-3 py-2.5 rounded-l-lg font-semibold text-sm border bg-dark-700 hover:bg-dark-600 text-white border-border-dark"
+        aria-label={compact ? `${Verb.STOP} ${session.taskKey}` : undefined}
+        className={`flex items-center rounded-l-lg font-semibold border bg-dark-700 hover:bg-dark-600 text-white border-border-dark ${
+          compact ? 'gap-1.5 pl-2.5 pr-2 py-1.5 text-xs' : 'space-x-2 pl-5 pr-3 py-2.5 text-sm'
+        }`}
       >
-        <Square className="w-4 h-4" />
+        <Square className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
         <span>{Verb.STOP}</span>
       </button>
       <button
         ref={triggerRef}
         type="button"
-        aria-label="More ways to stop"
+        aria-label={compact ? `More ways to stop ${session.taskKey}` : 'More ways to stop'}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(current => !current)}
-        className="px-2 py-2.5 rounded-r-lg border border-l-0 bg-dark-700 hover:bg-dark-600 text-white border-border-dark"
+        className={`rounded-r-lg border border-l-0 bg-dark-700 hover:bg-dark-600 text-white border-border-dark ${compact ? 'px-1.5 py-1.5' : 'px-2 py-2.5'}`}
       >
-        <ChevronDown className="w-4 h-4" />
+        <ChevronDown className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
       </button>
       {open && (
         <StopMenuPanel
@@ -62,6 +69,8 @@ export const StopMenu: React.FC<StopMenuProps> = ({ session, offerDone, doneMean
           session={session}
           offerDone={offerDone}
           doneMeans={doneMeans}
+          compact={compact}
+          othersContinue={othersContinue}
           onDone={() => {
             setOpen(false);
             onDoneCelebrate?.();
@@ -89,18 +98,21 @@ interface PanelProps {
   onDone: () => void;
   onStop: () => void;
   onDiscard: () => void;
+  compact: boolean;
+  othersContinue: boolean;
 }
 
 /** Mounted only while open, so every opening starts on the two choices, never a question left. */
-const StopMenuPanel: React.FC<PanelProps> = ({ menuRef, session, offerDone, doneMeans, onDone, onStop, onDiscard }) => {
+const StopMenuPanel: React.FC<PanelProps> = ({ menuRef, session, offerDone, doneMeans, onDone, onStop, onDiscard, compact, othersContinue }) => {
   const [asking, setAsking] = useState<'discard' | 'done' | null>(null);
   // Across midnight the time goes in under each day: said before it does.
   const [daySplit, setDaySplit] = useState<string | null>(null);
+  const { sessionId } = session;
   useEffect(() => {
-    window.electronAPI?.getSessionDays?.()
+    window.electronAPI?.getSessionDays?.(sessionId)
       .then(days => setDaySplit(formatDaySplit(days)))
       .catch(err => console.warn('[StopMenu] Could not read the session days:', err));
-  }, []);
+  }, [sessionId]);
 
   const logged = formatHoursAndMinutes(session.elapsedSeconds);
   const item = 'w-full text-left px-3 py-2 rounded-lg hover:bg-dark-700';
@@ -110,14 +122,14 @@ const StopMenuPanel: React.FC<PanelProps> = ({ menuRef, session, offerDone, done
       ref={menuRef}
       role="menu"
       aria-label="Stop"
-      className="absolute left-0 top-full mt-2 z-40 w-96 bg-dark-800 border border-border-dark rounded-xl shadow-2xl p-2 text-xs"
+      className={`absolute ${compact ? 'right-0' : 'left-0'} top-full mt-2 z-40 w-96 bg-dark-800 border border-border-dark rounded-xl shadow-2xl p-2 text-xs`}
     >
       {asking === 'discard' ? (
         <div className="p-2">
           <ConfirmPanel
             title={`${Verb.DISCARD} ${logged}?`}
             tone="danger"
-            message={<>Nothing of this session on <span className="font-mono">{session.taskKey}</span> is kept or sent. {Verb.UNDO} stays on the toast for 10s.</>}
+            message={<>Nothing of this session on <span className="font-mono">{session.taskKey}</span> is kept or sent. {othersContinue && 'The other tasks continue. '}{Verb.UNDO} stays on the toast for 10s.</>}
             confirmLabel={`${Verb.DISCARD} ${logged}`}
             cancelLabel="Keep it"
             takeFocus

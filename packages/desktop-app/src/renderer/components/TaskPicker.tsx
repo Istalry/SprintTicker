@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useModal } from '../hooks/useModal';
 import { ArrowLeft, ChevronRight, Download, PlusCircle, RefreshCw, Search, Star, X } from 'lucide-react';
-import { ProjectDTO, TaskDTO } from '../../shared/dtos';
+import { ActiveSessionDTO, ProjectDTO, TaskDTO } from '../../shared/dtos';
 import { ADHOC_PROJECT_ID } from '../../shared/adhoc-project';
 import { visibleTasks } from '../../shared/task-visibility';
 import { TaskOwnership } from '../../shared/task-ownership';
@@ -21,13 +21,14 @@ import {
   orderProjects,
   parseProjectPrefix,
   recentWithJustChosen,
-  searchByProject
+  searchByProject,
+  startsATimer
 } from '../../shared/task-picker';
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { useTaskVisibility } from '../hooks/useTaskVisibility';
 import { TaskOwnerBadge, TaskVisibilityToggle } from './TaskVisibilityToggle';
 import { formatHoursAndMinutes, ipcErrorMessage } from '../utils/formatters';
-import { KEEP_AS_OWN_ENTRY } from '../../shared/words';
+import { KEEP_AS_OWN_ENTRY, MAKE_MAIN, START_ALONGSIDE, StateWord, Verb } from '../../shared/words';
 import { OwnWork, parseOwnWorkLine, sameOwnName } from '../../shared/own-work';
 import { OWN_PROJECT_PROVIDER_ID } from '../../shared/local-provider';
 import { ProjectMark } from './ProjectMark';
@@ -54,6 +55,14 @@ export interface TaskPickerProps {
    * for Enter, and switched to itself (REVIEW-2026-11 C8).
    */
   runningTaskId?: string | null;
+  /** The open tasks, the main one first: Switch says which stops, and marks the ones already timed. */
+  open?: readonly ActiveSessionDTO[];
+  /**
+   * Switch only: starts the pick while the open tasks go on -- the chosen
+   * row's second button, and Ctrl+Enter. On a task already open it becomes
+   * the main one. Enter and the first button are still the switch.
+   */
+  onStartAlongside?: (picked: PickedTask) => void;
   /** The heading, when the mode's own is not enough: `Place "Call with Marc" on a task`. */
   title?: string;
   /** One line under the heading: what is being placed or moved. */
@@ -93,6 +102,7 @@ export const TaskPicker: React.FC<TaskPickerProps> = props =>
 const MODE_TITLE: Record<PickerMode, string> = {
   start: 'Start a task',
   switch: 'Switch task',
+  along: START_ALONGSIDE,
   assign: 'Place on a task',
   place: 'Place on a task',
   move: 'Move to a task'
@@ -151,6 +161,8 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
   keepOffMeaning,
   asWindow = false,
   runningTaskId = null,
+  open = [],
+  onStartAlongside,
   ownWork = false
 }) => {
   const { capabilities, providerName } = useProviderCapabilities();
@@ -188,7 +200,17 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
 
   const realOnly = needsRealTask(mode) && !ownWork;
   const offersOwn = offersOwnTask(mode) || ownWork;
-  const usable = (task: TaskDTO) => (!realOnly || task.projectId !== ADHOC_PROJECT_ID) && !(mode === 'switch' && task.id === runningTaskId);
+  const openOf = new Map(open.map(session => [session.taskId, session]));
+  // Alongside, a task already timed has nothing to start; Switch leaves out
+  // the main one alone, and offers to make another the main one.
+  const usable = (task: TaskDTO) => (!realOnly || task.projectId !== ADHOC_PROJECT_ID)
+    && !(mode === 'switch' && task.id === runningTaskId)
+    && !(mode === 'along' && openOf.has(task.id));
+  const offersAlongside = mode === 'switch' && onStartAlongside !== undefined;
+  /** The chosen row holds its starts, in the place of its project's name. */
+  const offersStarts = offersAlongside || mode === 'along';
+  /** The open task a row is, beside the main one: chosen, it becomes the main one. */
+  const openTaskOf = (row: Row | undefined) => (offersAlongside && row?.kind === 'task' ? openOf.get(row.task.id) : undefined);
   const snapshot = data ?? EMPTY_DATA;
   const { visible: tasks, hiddenCount } = visibleTasks(snapshot.tasks, visibility);
   const projects = orderProjects(snapshot.projects, tasks, snapshot.starred, snapshot.projectSeconds);
@@ -199,7 +221,7 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
   const ownProjects = snapshot.projects.filter(p => p.providerId === OWN_PROJECT_PROVIDER_ID);
   // A note is the session's: a start takes one, a move or a split has
   // nowhere to keep it, so there what follows the task stays in its name.
-  const takesNote = mode === 'start' || mode === 'switch';
+  const takesNote = startsATimer(mode);
   const parsed = offersOwn && trimmed ? parseOwnWorkLine(trimmed) : null;
   const line: OwnWork | null = parsed && parsed.note && !takesNote ? { ...parsed, title: `${parsed.title}: ${parsed.note}`, note: undefined } : parsed;
 
@@ -313,8 +335,11 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
   const actionable = rows.filter(isActionable);
   const current = Math.min(selected, Math.max(actionable.length - 1, 0));
 
-  const pick = (picked: Omit<PickedTask, 'takeAlong'>) => {
-    onPick({ ...picked, takeAlong: Boolean(takeAlongOf) && takeAlong });
+  const pick = (picked: Omit<PickedTask, 'takeAlong'>, alongside = false) => {
+    const whole = { ...picked, takeAlong: Boolean(takeAlongOf) && takeAlong };
+    // A task already open is never stopped and started again by a switch to it.
+    if (offersAlongside && (alongside || (picked.task && openOf.has(picked.task.id)))) onStartAlongside(whole);
+    else onPick(whole);
     onClose();
   };
 
@@ -339,10 +364,10 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
     return [standing, row.note ? `note: ${row.note}` : null].filter(Boolean).join(' · ');
   };
 
-  const pickOwn = (work: OwnWork) => {
+  const pickOwn = (work: OwnWork, alongside = false) => {
     const project = work.project?.trim();
     const note = takesNote ? work.note?.trim() : undefined;
-    pick({ ownTitle: work.title.trim(), ...(project ? { ownProject: project } : {}), ...(note ? { ownNote: note } : {}) });
+    pick({ ownTitle: work.title.trim(), ...(project ? { ownProject: project } : {}), ...(note ? { ownNote: note } : {}) }, alongside);
   };
 
   /** The form, filled with what the one line said. */
@@ -356,13 +381,13 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
     setNaming(true);
   };
 
-  const fetchByKey = (key: string) => {
+  const fetchByKey = (key: string, alongside = false) => {
     setBusy('fetch');
     setProblem(null);
     window.electronAPI.fetchTaskByKey(key).then(
       task => {
         setBusy(null);
-        if (task) pick({ task });
+        if (task) pick({ task }, alongside);
         else setProblem(`${providerName} has no task ${key}, or you cannot see it.`);
       },
       err => {
@@ -392,10 +417,10 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
     );
   };
 
-  const activate = (row: Row) => {
+  const activate = (row: Row, alongside = false) => {
     switch (row.kind) {
       case 'task':
-        pick({ task: row.task });
+        pick({ task: row.task }, alongside);
         return;
       case 'project':
         setProjectId(row.project.id);
@@ -411,14 +436,14 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
         setSelected(0);
         return;
       case 'own':
-        if (row.title) pickOwn(row);
+        if (row.title) pickOwn(row, alongside);
         else openForm(null);
         return;
       case 'own-form':
         openForm(line ?? (trimmed ? { title: trimmed } : null), 'project');
         return;
       case 'fetch':
-        fetchByKey(row.key);
+        fetchByKey(row.key, alongside);
         return;
       default:
     }
@@ -453,7 +478,7 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const row = actionable[current];
-      if (row) activate(row);
+      if (row) activate(row, e.ctrlKey);
     } else if (e.key === 'Backspace' && query === '' && (project || view === 'mine')) {
       // Backspace on an empty search takes the project off (S7c).
       setProjectId(null);
@@ -462,6 +487,15 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
   };
 
   const heading = title ?? MODE_TITLE[mode];
+  const mainKey = open[0]?.taskKey;
+  const explains = subtitle ?? (mode === 'along'
+    ? 'Nothing stops. Each task keeps its own time.'
+    : offersAlongside && mainKey ? `${Verb.SWITCH} stops ${mainKey}. ${START_ALONGSIDE} stops nothing.` : null);
+  const keysHint = mode === 'along'
+    ? 'Enter starts alongside'
+    : !offersAlongside ? null
+    : openTaskOf(actionable[current]) ? 'Enter makes it the main task' : 'Enter switches · Ctrl+Enter starts alongside';
+  const keysId = useId();
   const counts = project ? countProject(tasks.filter(t => t.projectId === project.id)) : null;
   const placeholder = view === 'mine'
     ? `Filter my ${myOpenTasks(tasks).length} tasks`
@@ -482,6 +516,32 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
   // A real name, where there is one, so "Project:" is never typed as it is.
   const tipProject = (projects.find(p => p.providerId === OWN_PROJECT_PROVIDER_ID) ?? ownProjects[0])?.name ?? null;
   const tipId = useId();
+
+  /** The chosen row's two starts, the usual one first; the keys do the same, so neither is a Tab stop. */
+  const starts = (row: Row, active: boolean): React.ReactNode => {
+    if (!active || !offersStarts) return null;
+    const small = 'px-2 py-0.5 rounded-md text-[11px] font-bold whitespace-nowrap';
+    const act = (alongside: boolean) => (e: React.MouseEvent) => {
+      e.stopPropagation();
+      activate(row, alongside);
+    };
+    const already = openTaskOf(row);
+    if (already || mode === 'along') {
+      return (
+        <button type="button" tabIndex={-1} onClick={act(true)} className={`${small} bg-primary text-dark-900 hover:bg-white`}>
+          {already ? (already.status === 'PAUSED' ? `${Verb.RESUME} as main` : MAKE_MAIN) : START_ALONGSIDE}
+        </button>
+      );
+    }
+    return (
+      <span className="flex items-center gap-1 shrink-0">
+        <button type="button" tabIndex={-1} onClick={act(false)} className={`${small} bg-primary text-dark-900 hover:bg-white`}>{Verb.SWITCH}</button>
+        <button type="button" tabIndex={-1} onClick={act(true)} className={`${small} border border-border-field bg-dark-700 text-white hover:bg-dark-600`}>
+          {START_ALONGSIDE}
+        </button>
+      </span>
+    );
+  };
 
   const renderRow = (row: Row, i: number): React.ReactNode => {
     if (row.kind === 'heading') {
@@ -506,19 +566,23 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
         const t = row.task;
         const starred = starredIds.has(t.id);
         const p = projectOf.get(t.projectId);
-        const free = (t.ownership ?? TaskOwnership.MINE) === TaskOwnership.UNASSIGNED && capabilities?.canAssign && (mode === 'start' || mode === 'switch');
+        const free = (t.ownership ?? TaskOwnership.MINE) === TaskOwnership.UNASSIGNED && capabilities?.canAssign && takesNote;
+        const already = openTaskOf(row);
         return (
           <div key={`t-${t.id}-${i}`} role="option" aria-selected={active} id={optionId(index)} tabIndex={-1} className={`group ${base}`} onMouseEnter={focus}>
             <button type="button" tabIndex={-1} className="flex-1 min-w-0 flex items-baseline gap-2 text-left" onClick={() => pick({ task: t })}>
               <span className="font-mono font-bold shrink-0">{t.key}</span>
               <span className="truncate">{t.title}</span>
               <span className="ml-auto pl-2 text-[11px] text-text-secondary shrink-0 truncate">
-                {row.note ?? p?.name}
-                {t.status !== 'todo' && ` · ${STATUS_WORD[t.status]}`}
-                {free && ' · starting it makes it yours'}
+                {[
+                  already ? (already.status === 'PAUSED' ? StateWord.PAUSED : StateWord.RUNNING).toLowerCase() : row.note ?? (active && offersStarts ? null : p?.name),
+                  t.status !== 'todo' && STATUS_WORD[t.status],
+                  free && 'starting it makes it yours'
+                ].filter(Boolean).join(' · ')}
               </span>
             </button>
             <TaskOwnerBadge task={t} />
+            {starts(row, active)}
             {t.projectId !== ADHOC_PROJECT_ID && (
               <button
                 type="button"
@@ -560,8 +624,9 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
         // A task already yours is named as it was made, as its project is:
         // "backup FILES" typed takes up "Backup files", and says so (2.0.2).
         const named = row.title ? ownTaskNamed(row.title, row.project)?.title ?? row.title : '';
+        // Not a button: the chosen one holds the two starts.
         return (
-          <button key={`own-${i}`} type="button" role="option" aria-selected={active} id={optionId(index)} tabIndex={-1} className={`${base} text-text-secondary`} onMouseEnter={focus} onClick={() => activate(row)}>
+          <div key={`own-${i}`} role="option" aria-selected={active} id={optionId(index)} tabIndex={-1} className={`${base} text-text-secondary cursor-pointer`} onMouseEnter={focus} onClick={() => activate(row)}>
             <PlusCircle className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">
               {row.project
@@ -569,7 +634,8 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
                 : named ? <>A task of my own named &quot;{named}&quot;</> : 'A task of my own…'}
             </span>
             <span className="ml-auto shrink-0 text-[11px] text-text-secondary">{ownRowNote(row)}</span>
-          </button>
+            {row.title && starts(row, active)}
+          </div>
         );
       }
       case 'own-form':
@@ -614,7 +680,7 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
           )}
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-white truncate">{view === 'mine' ? 'My open tasks' : heading}</h3>
-            {subtitle && <p className="text-[11px] text-text-secondary truncate">{subtitle}</p>}
+            {explains && <p className="text-[11px] text-text-secondary truncate">{explains}</p>}
           </div>
         </div>
         <button type="button" aria-label="Close the picker" onClick={onClose} className="p-1.5 rounded text-text-secondary hover:text-white hover:bg-dark-700">
@@ -633,7 +699,7 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
               list={ownProjectsId}
               value={ownProject}
               onChange={e => setOwnProject(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && ownTitle.trim()) pickOwn({ title: ownTitle, project: ownProject, note: ownNote }); }}
+              onKeyDown={e => { if (e.key === 'Enter' && ownTitle.trim()) pickOwn({ title: ownTitle, project: ownProject, note: ownNote }, e.ctrlKey); }}
               placeholder="No project"
               className="w-full bg-dark-900 border border-border-field rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-focus"
             />
@@ -649,7 +715,7 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
               autoFocus={formFocus === 'title'}
               value={ownTitle}
               onChange={e => setOwnTitle(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && ownTitle.trim()) pickOwn({ title: ownTitle, project: ownProject, note: ownNote }); }}
+              onKeyDown={e => { if (e.key === 'Enter' && ownTitle.trim()) pickOwn({ title: ownTitle, project: ownProject, note: ownNote }, e.ctrlKey); }}
               placeholder="e.g. Code review with the lead"
               className="w-full bg-dark-900 border border-border-field rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-focus"
             />
@@ -661,20 +727,30 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
                 id="picker-own-note"
                 value={ownNote}
                 onChange={e => setOwnNote(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter' && ownTitle.trim()) pickOwn({ title: ownTitle, project: ownProject, note: ownNote }); }}
+                onKeyDown={e => { if (e.key === 'Enter' && ownTitle.trim()) pickOwn({ title: ownTitle, project: ownProject, note: ownNote }, e.ctrlKey); }}
                 className="w-full bg-dark-900 border border-border-field rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-focus"
               />
             </div>
           )}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setNaming(false)} className="px-3 py-1.5 text-xs rounded-lg text-text-secondary hover:text-white">Cancel</button>
+            {offersAlongside && (
+              <button
+                type="button"
+                disabled={!ownTitle.trim()}
+                onClick={() => pickOwn({ title: ownTitle, project: ownProject, note: ownNote }, true)}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-border-field text-white disabled:text-text-secondary"
+              >
+                {START_ALONGSIDE}
+              </button>
+            )}
             <button
               type="button"
               disabled={!ownTitle.trim()}
               onClick={() => pickOwn({ title: ownTitle, project: ownProject, note: ownNote })}
               className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-accent-green text-dark-900 disabled:bg-dark-700 disabled:text-text-secondary"
             >
-              {mode === 'start' || mode === 'switch' ? 'Start it' : 'Choose it'}
+              {mode === 'along' ? START_ALONGSIDE : takesNote ? 'Start it' : 'Choose it'}
             </button>
           </div>
         </div>
@@ -704,7 +780,7 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
                 aria-autocomplete="list"
                 aria-controls={listId}
                 aria-activedescendant={actionable[current] ? optionId(current) : undefined}
-                aria-describedby={syntaxTip ? tipId : undefined}
+                aria-describedby={[syntaxTip && tipId, keysHint && keysId].filter(Boolean).join(' ') || undefined}
                 value={query}
                 onChange={e => changeQuery(e.target.value)}
                 placeholder={placeholder}
@@ -754,6 +830,8 @@ const TaskPickerDialog: React.FC<TaskPickerProps> = ({
               {takesNote ? ' puts it in a project, with a note.' : ' puts it in a project.'}
             </p>
           )}
+
+          {keysHint && <p id={keysId} className="px-5 pb-2 text-[11px] text-text-secondary">{keysHint}</p>}
 
           {problem && <p role="alert" className="px-5 pb-1 text-xs text-accent-red">{problem}</p>}
 

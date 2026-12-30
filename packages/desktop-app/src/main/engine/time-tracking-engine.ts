@@ -279,10 +279,13 @@ export class TimeTrackingEngine extends EventEmitter {
         // from the IPC handlers and the input decoder, not from this loop.
         //
         // Not for a main task that is paused while another runs: nothing it
-        // shows moves, and every tick is a redraw.
+        // shows moves, and every tick is a redraw. The windows, which list
+        // the others with their own time, hear of that second apart.
         if (active.status === 'TRACKING') {
           this.emit('tick', active);
           this.notifyListeners();
+        } else {
+          this.emit('othersTick');
         }
         // The held sessions, not an interruption's view of one: a take-up
         // waiting on a task waits through the interruption, paused.

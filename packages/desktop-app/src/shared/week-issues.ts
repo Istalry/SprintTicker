@@ -4,6 +4,7 @@ import { formatHoursAndMinutes } from './time-format';
 import { dayGaps, gapSeconds, Span, spanOf, workingWindow } from './day-gaps';
 import { findOverlaps } from './overlap';
 import { refusalReason } from './refused-entry';
+import { WORK_TIME } from './words';
 
 /**
  * Check my week (S15b, P9d): every problem of a week in one list, each with
@@ -217,8 +218,11 @@ export function checkWeek(input: WeekCheckInput): WeekCheck {
   return { issues, closed: input.changes !== null };
 }
 
-/** The dialog's line under its title: "37h 20m logged. 4 things to look at." */
-export function describeWeekCheck(loggedSeconds: number, check: WeekCheck): string {
+/**
+ * The dialog's line under its title: "37h 20m logged. 4 things to look at.",
+ * or "work time" once tasks ran together, as the views behind it say.
+ */
+export function describeWeekCheck(loggedSeconds: number, check: WeekCheck, isWorkTime = false): string {
   const count = check.issues.length;
-  return `${formatHoursAndMinutes(loggedSeconds)} logged. ${count === 0 ? 'Nothing to look at.' : `${plural(count, 'thing', 'things')} to look at.`}`;
+  return `${formatHoursAndMinutes(loggedSeconds)} ${isWorkTime ? WORK_TIME : 'logged'}. ${count === 0 ? 'Nothing to look at.' : `${plural(count, 'thing', 'things')} to look at.`}`;
 }

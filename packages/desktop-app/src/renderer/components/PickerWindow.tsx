@@ -4,7 +4,7 @@ import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { TaskPicker } from './TaskPicker';
 import { PlaceInterruptionsDialog } from './PlaceInterruptionsDialog';
 import { useInterruptionsToPlace } from './InterruptionsToPlace';
-import { pickTask } from '../utils/pick-task';
+import { pickAlongside, pickTask } from '../utils/pick-task';
 import type { PickerWindowMode } from '../../shared/picker-window';
 
 interface PickerWindowProps {
@@ -72,7 +72,7 @@ export const PickerWindow: React.FC<PickerWindowProps> = ({ mode, ids = [] }) =>
 };
 
 const TaskPickerWindow: React.FC<{ mode: Exclude<PickerWindowMode, 'place-ended'> }> = ({ mode }) => {
-  const { session, loading, startTask, startOwnWork } = useSession();
+  const { session, loading, openTasks, startTask, startOwnWork } = useSession();
   // The picker closes itself right after a pick; the window waits for main
   // to have answered the pick instead.
   const picking = useRef(false);
@@ -89,6 +89,13 @@ const TaskPickerWindow: React.FC<{ mode: Exclude<PickerWindowMode, 'place-ended'
       onClose={() => { if (!picking.current) close(); }}
       mode={placing ? 'place' : mode === 'assign' ? 'assign' : session ? 'switch' : 'start'}
       runningTaskId={session?.taskId ?? null}
+      open={session ? [session, ...openTasks.others] : []}
+      onStartAlongside={session && !session.interruption
+        ? picked => {
+          picking.current = true;
+          void pickAlongside(picked, openTasks.startAlongside).finally(close);
+        }
+        : undefined}
       title={placing ? `Which task is "${placing.title}" for?` : undefined}
       subtitle={placing ? 'The timer keeps running; its time goes there when it ends.' : undefined}
       onPick={picked => {

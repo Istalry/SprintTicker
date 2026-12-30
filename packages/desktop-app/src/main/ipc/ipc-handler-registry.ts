@@ -67,6 +67,8 @@ import { OWN_PROJECT_PROVIDER_ID } from '../../shared/local-provider';
 import { providerDisplayName, selectableProviders } from '../../shared/provider-names';
 import { sanitizeServerUrl } from '../../shared/custom-server';
 import { plainSessionEnding, SessionEnding } from '../services/session-commands';
+import { actOnSession, startAlongside } from '../services/open-task-commands';
+import type { SessionActionResultDTO } from '../../shared/open-tasks';
 import { UndoService } from '../services/undo-service';
 import { addUndoably, correctUndoably, deleteUndoably, endDayUndoably, moveUndoably,
   keepOffUndoably, splitUndoably, WorklogEditDeps } from '../services/undoable-commands';
@@ -423,6 +425,13 @@ export class IPCHandlerRegistry {
       return this.engine.startTask(payload.taskId, payload.isAdHoc, payload.customTitle);
     });
 
+    // Several tasks timed at once (2026-12-30): the list, one action on the
+    // one task a button names, and a start that stops nothing.
+    ipcMain.handle(IPCChannel.GET_OPEN_SESSIONS, async (): Promise<ActiveSessionDTO[]> => this.engine.getOpenSessions());
+    ipcMain.handle(IPCChannel.ACT_ON_SESSION, async (_event, sessionId: unknown, action: unknown): Promise<SessionActionResultDTO> =>
+      actOnSession(this.engine, this.sessionEnding, sessionId, action));
+    ipcMain.handle(IPCChannel.START_ALONGSIDE, async (_event, start: unknown): Promise<ActiveSessionDTO> => startAlongside(this.engine, start));
+
     // Work of the user's own picked on the fly: `Dash: Backup files: before
     // v2` (LOCAL-WORK-AND-CALENDAR.md §2). Refused as any start is during an
     // interruption; main makes the project and the task.
@@ -567,7 +576,8 @@ export class IPCHandlerRegistry {
 
     ipcMain.handle(IPCChannel.GET_PREVIOUS_TASK, async (): Promise<TaskDTO | null> => this.engine.getPreviousTask());
 
-    ipcMain.handle(IPCChannel.GET_SESSION_DAYS, async (): Promise<DayShare[]> => this.engine.getSessionDays());
+    ipcMain.handle(IPCChannel.GET_SESSION_DAYS, async (_event, sessionId: unknown): Promise<DayShare[]> =>
+      this.engine.getSessionDays(typeof sessionId === 'string' && sessionId ? sessionId : undefined));
 
     // The first run (P11a). Test connection never throws for the remote's
     // failure -- that is its answer -- and never saves what it tested.
@@ -1557,6 +1567,10 @@ export class IPCHandlerRegistry {
     // simply never open.
     ipcMain.handle(IPCChannel.MINI_TOGGLE, async (): Promise<boolean> => this.miniWindow?.toggle() ?? false);
     ipcMain.handle(IPCChannel.MINI_IS_OPEN, async (): Promise<boolean> => this.miniWindow?.isOpen() ?? false);
+    ipcMain.handle(IPCChannel.MINI_SET_HEIGHT, async (_event, height: unknown): Promise<void> => {
+      if (typeof height !== 'number' || !Number.isFinite(height)) throw new ArgumentException('A height in pixels.', 'height');
+      this.miniWindow?.setHeight(height);
+    });
     ipcMain.handle(IPCChannel.OPEN_TASK_PICKER, async (): Promise<boolean> =>
       this.pickerWindow ? this.pickerWindow.open('start') : openTaskPickerInMainWindow(this.getWindow()));
     ipcMain.handle(IPCChannel.OPEN_ASSIGN_PICKER, async (): Promise<boolean> =>
@@ -1661,11 +1675,16 @@ export class IPCHandlerRegistry {
     });
 
     // 13. Wire Bi-directional State Broadcasts
+    const sendOpenSessions = () => this.broadcast(IPCChannel.ON_OPEN_SESSIONS_UPDATED, this.engine.getOpenSessions());
     this.engine.subscribe((session: ActiveSessionDTO | null) => {
       this.broadcast(IPCChannel.ON_SESSION_UPDATED, session);
+      sendOpenSessions();
       this.broadcast(IPCChannel.ON_WORKLOGS_UPDATED, this.worklogRepo.getTodaysWorklogs());
       this.renderer.renderActiveSession(session);
     });
+    // The main task is paused and others run: their time moves in the
+    // windows, and the bar, which shows the main one, is not redrawn.
+    this.engine.on('othersTick', sendOpenSessions);
 
     this.renderer.onStateChanged((state) => {
       this.broadcast(IPCChannel.ON_DISPLAY_STATE_UPDATED, state);

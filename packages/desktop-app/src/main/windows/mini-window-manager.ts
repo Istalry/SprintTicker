@@ -1,4 +1,5 @@
-import { ArgumentNullException } from '../../shared/dtos';
+import { ArgumentException, ArgumentNullException } from '../../shared/dtos';
+import { MINI_WINDOW_MAX_PX } from '../../shared/mini-window';
 import {
   MINI_WINDOW_MARGIN,
   MINI_WINDOW_RECLAIM_AFTER_SYSTEM_MS,
@@ -25,6 +26,7 @@ export interface MiniWindowLike {
   close(): void;
   destroy(): void;
   getBounds(): Rectangle;
+  setBounds(bounds: Rectangle): void;
   setAlwaysOnTop(flag: boolean, level?: typeof MINI_WINDOW_TOP_LEVEL): void;
   /** To the top of the z-order without the focus. */
   moveTop(): void;
@@ -66,6 +68,8 @@ export interface MiniWindowDeps {
 export interface MiniWindowController {
   isOpen(): boolean;
   toggle(): boolean;
+  /** The height its rows need: it grows with the open tasks. */
+  setHeight(height: number): void;
   subscribe(listener: (open: boolean) => void): () => void;
 }
 
@@ -83,6 +87,10 @@ export class MiniWindowManager implements MiniWindowController {
   private disposing = false;
   private reclaimTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly listeners = new Set<(open: boolean) => void>();
+  /** Where the user put it, one row tall: it grows from there and comes back to it. */
+  private home: { x: number; y: number } | null = null;
+  /** The bounds last set by `setHeight`: Windows reports that as a move too. */
+  private placed: Rectangle | null = null;
 
   constructor(private readonly deps: MiniWindowDeps) {
     if (!deps) throw new ArgumentNullException('deps');
@@ -119,12 +127,18 @@ export class MiniWindowManager implements MiniWindowController {
   }
 
   private create(inactive: boolean): void {
-    const win = this.deps.createWindow(this.initialBounds(), inactive ? { inactive: true } : undefined);
+    const bounds = this.initialBounds();
+    const win = this.deps.createWindow(bounds, inactive ? { inactive: true } : undefined);
     this.window = win;
+    this.home = { x: bounds.x, y: bounds.y };
+    this.placed = null;
 
     win.on('moved', () => {
       if (win.isDestroyed()) return;
       const { x, y } = win.getBounds();
+      if (this.placed && near(x, this.placed.x) && near(y, this.placed.y)) return;
+      this.placed = null;
+      this.home = { x, y };
       this.save({ ...this.state(), x, y });
     });
 
@@ -182,6 +196,36 @@ export class MiniWindowManager implements MiniWindowController {
     }, delayMs);
   }
 
+  /**
+   * Makes it as tall as its rows need, from where the user put it: downwards,
+   * or upwards when the screen ends first. Back at one row it is where it
+   * was, and what is remembered is always that place.
+   */
+  public setHeight(height: number): void {
+    if (!Number.isFinite(height)) throw new ArgumentException('A height in pixels.', 'height');
+    if (!this.isOpen()) return;
+    const win = this.window!;
+    const current = win.getBounds();
+    const home = this.home ?? current;
+    const area = this.workAreaOf({ ...current, ...home, height: MINI_WINDOW_SIZE.height });
+    const wanted = Math.min(Math.max(Math.round(height), MINI_WINDOW_SIZE.height), MINI_WINDOW_MAX_PX, area.height);
+    const lowest = Math.max(area.y + area.height - wanted, area.y);
+    // One row sits where it was put, even half off the screen: that was the user's.
+    const y = wanted === MINI_WINDOW_SIZE.height ? home.y : Math.min(home.y, lowest);
+    if (near(current.y, y) && current.height === wanted) return;
+    this.placed = { x: home.x, y, width: MINI_WINDOW_SIZE.width, height: wanted };
+    win.setBounds(this.placed);
+  }
+
+  /** The work area of the display it is on, by its middle; the primary one when it is on none. */
+  private workAreaOf(bounds: Rectangle): Rectangle {
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + bounds.height / 2;
+    const on = this.deps.screen.getAllDisplays().find(({ workArea: a }) =>
+      x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height);
+    return (on ?? this.deps.screen.getPrimaryDisplay()).workArea;
+  }
+
   public subscribe(listener: (open: boolean) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -236,6 +280,10 @@ export class MiniWindowManager implements MiniWindowController {
     for (const listener of this.listeners) listener(open);
   }
 }
+
+/** Bounds come back a pixel off on a scaled display. */
+const BOUNDS_ROUNDING_PX = 2;
+const near = (a: number, b: number): boolean => Math.abs(a - b) <= BOUNDS_ROUNDING_PX;
 
 /** Whether `inner` lies entirely inside `outer`. */
 function contains(outer: Rectangle, inner: Rectangle): boolean {

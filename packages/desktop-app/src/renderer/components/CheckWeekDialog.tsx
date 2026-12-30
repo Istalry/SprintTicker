@@ -4,8 +4,9 @@ import type { ScheduleSettingsDTO, WeekChangeDTO, WorklogDTO } from '../../share
 import { addLocalDays, localDateKey } from '../../shared/local-date';
 import { checkWeek, describeWeekCheck, WeekIssue } from '../../shared/week-issues';
 import type { Span } from '../../shared/day-gaps';
-import { workTimeSeconds } from '../../shared/worked-time';
-import { formatDayRange, formatHoursMinutes, formatWeekday, ipcErrorMessage } from '../utils/formatters';
+import { ranTogether, timeOnTasksSeconds, workTimeSeconds } from '../../shared/worked-time';
+import { twoTotals } from '../../shared/words';
+import { formatDayRange, formatHoursAndMinutes, formatHoursMinutes, formatWeekday, ipcErrorMessage } from '../utils/formatters';
 import { useInterruptionsToPlace } from './InterruptionsToPlace';
 import { PlaceInterruptionsDialog } from './PlaceInterruptionsDialog';
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
@@ -97,6 +98,7 @@ export const CheckWeekDialog: React.FC<CheckWeekDialogProps> = ({ monday, onClos
     })
     : null;
   const logged = read ? workTimeSeconds(read.entries) : 0;
+  const together = read !== null && ranTogether(read.entries) && twoTotals(logged, timeOnTasksSeconds(read.entries), formatHoursAndMinutes) !== null;
   // Monday to Friday, or to the weekend's last day with time, as the sheet shows it.
   const worked = new Set(read?.entries.map(e => localDateKey(new Date(e.startedAtUtc))) ?? []);
   const lastShown = [6, 5].map(i => dayKeys[i]).find(key => worked.has(key)) ?? dayKeys[4];
@@ -144,7 +146,7 @@ export const CheckWeekDialog: React.FC<CheckWeekDialogProps> = ({ monday, onClos
           <div className="px-5 pt-4 pb-3 border-b border-border-dark">
             <h3 className="text-sm font-bold text-white">Check my week · {formatDayRange(monday, lastShown)}</h3>
             <p className="text-xs text-text-secondary mt-1">
-              {failed ? `Could not read the week: ${failed}` : check ? describeWeekCheck(logged, check) : 'Reading the week…'}
+              {failed ? `Could not read the week: ${failed}` : check ? describeWeekCheck(logged, check, together) : 'Reading the week…'}
             </p>
           </div>
 

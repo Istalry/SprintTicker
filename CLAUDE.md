@@ -1080,6 +1080,16 @@ changing it:
     third one the main for an instant: the engine keeps that quiet, or the
     bar draws it.
   - **Away still pauses nothing**, however many run.
+  - **A window's button names its session** (`session:act`), never "the
+    current one": the main task can change between the render and the click.
+    Making an open task the main one is `main`, or `startAlongside`; a plain
+    `startTask` on it *stops* the main task.
+  - **A paused main task is told nothing each second**, so nothing redraws
+    the bar. The windows' other rows move on the engine's `othersTick`; never
+    answer that event with a render.
+  - **Two totals only where tasks ran together on purpose** (`ranTogether`):
+    an overlap by mistake keeps one figure and its warning. The words are
+    `twoTotals` in `shared/words.ts`, for every screen.
 - **The set-aside is the stand-up's alone now.** `switchSettingAside` puts
   a task aside to come back, and the stand-up restarts it unless it left
   the lists; an entry an interruption of the model before stored still

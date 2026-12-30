@@ -35,6 +35,8 @@ export interface EntryBlockProps {
   /** Where it is drawn, and how: the wrapper's place and the button's look. */
   style: React.CSSProperties;
   className?: string;
+  /** Its lane among the entries of the same time, 0 the first. */
+  column?: number;
   buttonClassName: string;
   selected: boolean;
   menuOpen: boolean;
@@ -65,7 +67,7 @@ export interface EntryBlockProps {
  * change, Delete asks to delete it.
  */
 export const EntryBlock: React.FC<EntryBlockProps> = ({
-  log, axis, name, style, className = '', buttonClassName, selected, menuOpen, newTimes, pending, providerName,
+  log, axis, name, style, className = '', column = 0, buttonClassName, selected, menuOpen, newTimes, pending, providerName,
   children, onPointerDown, onClick, onAction, onCloseMenu, onNudge, onShiftDay, onSaveChange, onDropChange
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -100,7 +102,7 @@ export const EntryBlock: React.FC<EntryBlockProps> = ({
   const items = menuOpen ? entryMenuItems(log, onAction, providerName) : [];
   const item = 'block w-full text-left px-3 py-1.5 rounded-md';
   return (
-    <div ref={rootRef} className={`absolute ${newTimes ? 'z-30' : selected ? 'z-20' : 'z-10'} ${className}`} style={style}>
+    <div ref={rootRef} className={`absolute ${newTimes ? 'z-30' : selected ? 'z-20' : 'z-10'} ${className}`} style={style} data-column={column}>
       <button
         ref={triggerRef}
         type="button"

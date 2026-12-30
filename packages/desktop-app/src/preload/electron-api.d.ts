@@ -1,5 +1,6 @@
 import type { WindowRoute } from '../shared/window-route';
 import type { OwnWork } from '../shared/own-work';
+import type { SessionAction, SessionActionResultDTO, StartAlongsideDTO } from '../shared/open-tasks';
 /**
  * The contract between the preload bridge and the renderer.
  *
@@ -81,13 +82,25 @@ export interface IElectronAPI {
   startTask: (taskId: string, isAdHoc?: boolean, customTitle?: string) => Promise<ActiveSessionDTO>;
   /** Work of your own on the fly: in a project of yours, made when new, with a note (LOCAL-WORK-AND-CALENDAR.md). */
   startOwnWork: (work: OwnWork) => Promise<ActiveSessionDTO>;
+  /** Every open task, the main one first; several can be timed at once. During an interruption, the ones it holds. */
+  getOpenSessions: () => Promise<ActiveSessionDTO[]>;
+  /** Pushed at every change and once a second while anything is timed, with each task's time. */
+  onOpenSessionsUpdated: (callback: (open: ActiveSessionDTO[]) => void) => () => void;
+  /**
+   * Pauses, resumes, stops, finishes, discards or makes main the one task
+   * named. `success: false` when it is no longer open: nothing changed, and
+   * no other task was touched. Confirm a discard with the user first.
+   */
+  actOnSession: (sessionId: string, action: SessionAction) => Promise<SessionActionResultDTO>;
+  /** Starts a task, or work of your own, while the open ones go on; it becomes the main one. */
+  startAlongside: (start: StartAlongsideDTO) => Promise<ActiveSessionDTO>;
   pauseSession: () => Promise<ActiveSessionDTO>;
   resumeSession: () => Promise<ActiveSessionDTO>;
   completeSession: (comment?: string, markDone?: boolean) => Promise<{ success: boolean; loggedSeconds: number }>;
   /** Ends the session keeping nothing -- no worklog, nothing sent. Confirm with the user first. */
   discardSession: () => Promise<DiscardSessionResultDTO>;
-  /** The open session's time per local day, were it stopped now: one entry unless it crosses midnight. */
-  getSessionDays: () => Promise<DayShare[]>;
+  /** An open session's time per local day, were it stopped now: one entry unless it crosses midnight. The main one unless named. */
+  getSessionDays: (sessionId?: string) => Promise<DayShare[]>;
   /** A session left running overnight, paused at the last activity and awaiting an answer; null when none. */
   getForgottenReview: () => Promise<ForgottenSessionReviewDTO | null>;
   /** Answers it. False when nothing was being asked any more. */
@@ -344,6 +357,8 @@ export interface IElectronAPI {
   /** Opens or closes the always-on-top mini timer; resolves whether it is open. */
   toggleMiniWindow: () => Promise<boolean>;
   isMiniWindowOpen: () => Promise<boolean>;
+  /** The height the mini timer's rows need; main keeps it on the screen. */
+  setMiniWindowHeight: (height: number) => Promise<void>;
   onMiniWindowVisibility: (callback: (open: boolean) => void) => () => void;
   /** Brings the dashboard forward with its task picker open. */
   openTaskPicker: () => Promise<boolean>;

@@ -2,12 +2,23 @@
 
 ## Unreleased
 
+### Added
+
+- **Several tasks at once.** **Start alongside** times a task without
+  stopping the one running: from Today's card, or in the task picker with
+  the button or Ctrl+Enter. Each task keeps its own time and its own Pause,
+  Stop, Done and Discard, under the card on Today and in the mini timer,
+  which grows a row per task. **Make main** chooses the one the bar and the
+  Stream Deck show. The database is updated once, and 2.1.0 cannot open it
+  afterwards.
+- **Work time, and time on tasks.** When tasks ran together, Today, History
+  and End my day show both totals and say why they differ. The calendar and
+  the day's strip draw such entries side by side, with no overlap warning.
+
 ### Changed
 
-- **Ready to time several tasks at once.** SprintTicker can now keep several
-  tasks timing together, each with its own time. Nothing in the app starts a
-  second one yet, so it works as before. The database is updated once, and
-  2.1.0 cannot open it afterwards.
+- **End my day stops every task running**, names each one, and one Undo
+  brings them all back.
 - **A day counts each hour once.** Tasks timed together each keep their full
   time, and all of it is sent; the total of a day or a week counts an hour
   they share once. So does an overlap made by mistake: the total of such a
