@@ -11,6 +11,11 @@
   which grows a row per task. **Make main** chooses the one the bar and the
   Stream Deck show. The database is updated once, and 2.1.0 cannot open it
   afterwards.
+- **AI agents and the `sprintticker` command handle several tasks.**
+  `start MG-13 --alongside` stops nothing, `now` lists every task open, and
+  `--task MG-12` makes `stop`, `done`, `pause` and `resume` act on that task
+  only. With several open and none named, nothing changes and they are
+  listed. A day and a week give both totals.
 - **Work time, and time on tasks.** When tasks ran together, Today, History
   and End my day show both totals and say why they differ. The calendar and
   the day's strip draw such entries side by side, with no overlap warning.

@@ -10,7 +10,8 @@ import {
 import { addLocalDays, localDateKey } from '../../shared/local-date';
 import { formatHoursAndMinutes } from '../../shared/time-format';
 import { describeSends, summarizeDay } from '../../shared/day-summary';
-import { workTimeSeconds } from '../../shared/worked-time';
+import { openWorkOf, ranTogether, timeOnTasksSeconds, WorkedEntry, workTimeSeconds } from '../../shared/worked-time';
+import { twoTotals, WORK_TIME } from '../../shared/words';
 import { buildWeekSheet, WEEK_NO_PROJECT } from '../../shared/week-sheet';
 import { checkWeek, describeWeekCheck } from '../../shared/week-issues';
 import { weekStartKey } from '../../shared/working-days';
@@ -32,6 +33,8 @@ export class AgentRefusal extends Error {
 /** What the agent's answers read: what the window reads, through main's own readers. */
 export interface AgentReadSources {
   session(): ActiveSessionDTO | null;
+  /** Every task open, the main one first; during an interruption, those beside it. */
+  openSessions(): ActiveSessionDTO[];
   worklogsOn(dateKey: string): WorklogDTO[];
   worklogsBetween(fromKey: string, toKey: string): WorklogDTO[];
   toPlace(): InterruptionToPlaceDTO[];
@@ -56,15 +59,18 @@ export interface AgentReadSources {
 export interface AgentActions {
   /** `engine.startTask`: a switch when a task runs, as the window's picker. */
   startTask(taskId: string, title: string): void;
+  /** Starts it and stops nothing; one already open goes on, as the main task. */
+  startAlongside(taskId: string): void;
   isInterrupted(): boolean;
   /**
    * The window's Stop and Done, with Undo: `SessionEnding.complete`. Named
    * here rather than imported so the agent's client, whose tests load this
    * file, does not type-check the engine and the driver behind it.
    */
-  ending: { complete(comment?: string, markDone?: boolean): { success: boolean; loggedSeconds: number } };
-  pause(): void;
-  resume(): void;
+  ending: { complete(comment?: string, markDone?: boolean, sessionId?: string): { success: boolean; loggedSeconds: number } };
+  /** Without a session, the pause button's; with one, that task alone. */
+  pause(sessionId?: string): void;
+  resume(sessionId?: string): void;
 }
 
 /** How far back "last-working-day" looks before giving up: a fortnight off. */
@@ -105,6 +111,18 @@ export class AgentService {
       if (typeof value !== 'string') throw new AgentRefusal('invalid-request', `"${key}" is text.`);
       return value.trim();
     };
+    const flag = (key: string): boolean => {
+      const value = request[key];
+      // Refused rather than read as no: "alongside" misread stops a task.
+      if (value !== undefined && value !== null && typeof value !== 'boolean') throw new AgentRefusal('invalid-request', `"${key}" is true or false.`);
+      return value === true;
+    };
+    const openTask = (): string | undefined => {
+      const name = text('task');
+      // Empty, as from a script's unset variable, is no way to say "the one running".
+      if (!name && request.task !== undefined && request.task !== null) throw new AgentRefusal('invalid-request', '--task needs a task: its key, or its id.');
+      return name;
+    };
     switch (command.name) {
       case 'now': return this.now();
       case 'day': return this.day(text('day'));
@@ -112,11 +130,11 @@ export class AgentService {
       case 'check': return this.check(text('week'));
       case 'to-place': return this.toPlace();
       case 'tasks': return this.tasks(text('search'));
-      case 'start': return this.start(text('task'));
-      case 'stop': return this.stop(text('note'));
-      case 'done': return this.done(request.confirmed === true);
-      case 'pause': return this.pause();
-      case 'resume': return this.resume();
+      case 'start': return this.start(text('task'), flag('alongside'));
+      case 'stop': return this.stop(text('note'), openTask());
+      case 'done': return this.done(request.confirmed === true, openTask());
+      case 'pause': return this.pause(openTask());
+      case 'resume': return this.resume(openTask());
       default: throw new AgentRefusal('not-found', `No command "${name}".`);
     }
   }
@@ -128,8 +146,31 @@ export class AgentService {
   // ---- now
 
   private now(): AgentAnswer {
+    return this.answer(this.describeNow(), this.nowData());
+  }
+
+  /**
+   * What is timed now. One task, or an interruption and the task it holds, is
+   * a sentence; several tasks are a line each, the main one named. A task kept
+   * running through an interruption is listed too: "it holds" says paused.
+   */
+  private describeNow(): string {
     const session = this._sources.session();
-    return this.answer(describeSession(session), { running: session ? sessionData(session) : null });
+    const open = this._sources.openSessions();
+    const listed = open.length > 1 || Boolean(session?.interruption && open.some(task => task.status === 'TRACKING'));
+    if (!session || !listed) return describeSession(session);
+    const running = open.filter(task => task.status === 'TRACKING').length;
+    return `${session.interruption ? `${describeInterruption(session)} ` : ''}`
+      + `${plural(open.length, 'task is', 'tasks are')} open, ${running || 'none'} running:\n${describeOpen(open)}`;
+  }
+
+  /** `running` is what commands act on without a name, as before several tasks; `openTasks` is every one open. */
+  private nowData() {
+    const session = this._sources.session();
+    return {
+      running: session ? sessionData(session) : null,
+      openTasks: this._sources.openSessions().map((task, i) => ({ ...sessionData(task), id: task.taskId, main: i === 0 }))
+    };
   }
 
   // ---- day
@@ -141,11 +182,13 @@ export class AgentService {
     const sends = describeSends(entries);
     const session = dateKey === localDateKey(this._now()) ? this._sources.session() : null;
     const provider = this._sources.providerName();
+    const two = bothTotals(summary.totalSeconds, entries);
+    const withRunning = session && this._sources.openSessions().length > 1 ? this.todayWithRunning(dateKey, entries, session) : null;
 
     const lines = [
       `${weekdayName(dateKey)} ${dateKey}: ${entries.length === 0
         ? 'nothing logged.'
-        : `${formatHoursAndMinutes(summary.totalSeconds)} logged over ${plural(summary.tasks.length, 'task', 'tasks')}, ${plural(entries.length, 'entry', 'entries')}${sends ? ` (${sends})` : ''}.`}`
+        : `${two ? `${two.text},` : `${formatHoursAndMinutes(summary.totalSeconds)} logged`} over ${plural(summary.tasks.length, 'task', 'tasks')}, ${plural(entries.length, 'entry', 'entries')}${sends ? ` (${sends})` : ''}.${two ? ` ${two.note}` : ''}`}`
     ];
     if (summary.tasks.length > 0) {
       lines.push('', 'By task:');
@@ -153,18 +196,35 @@ export class AgentService {
       lines.push('', 'Entries, in the order worked:');
       for (const entry of entries) lines.push(`- ${describeEntry(entry)}`);
     }
-    if (session) lines.push('', `Running now, not in the total: ${describeSession(session)}`);
+    if (session) lines.push('', `Running now, not in the total: ${this.describeNow()}`);
+    if (withRunning) lines.push('', `With what runs now, today is ${withRunning.text}.`);
 
     return this.answer(lines.join('\n'), {
       day: dateKey,
       weekday: weekdayName(dateKey),
       provider,
       total: duration(summary.totalSeconds),
+      onTasks: two ? duration(two.onTasksSeconds) : null,
       sends,
       tasks: summary.tasks.map(share => ({ key: share.key, title: share.title, ...duration(share.seconds) })),
       entries: entries.map(entryData),
-      running: session ? sessionData(session) : null
+      ...(session ? this.nowData() : { running: null, openTasks: [] }),
+      withRunning: withRunning ? { total: duration(withRunning.seconds), onTasks: withRunning.onTasksSeconds === null ? null : duration(withRunning.onTasksSeconds) } : null
     });
+  }
+
+  /**
+   * Today as the window's Today counts it: the entries, the interruptions to
+   * place and every task open. Given when several are, since adding their
+   * times to the total would count the same hour twice.
+   */
+  private todayWithRunning(dateKey: string, entries: readonly WorklogDTO[], session: ActiveSessionDTO) {
+    const open = openWorkOf(session);
+    const waiting = this._sources.toPlace().filter(item => localDateKey(new Date(item.startedAtUtc)) === dateKey);
+    const counted = [...entries, ...waiting, ...open];
+    const seconds = workTimeSeconds(counted);
+    const two = bothTotals(seconds, counted, open.length);
+    return { seconds, onTasksSeconds: two?.onTasksSeconds ?? null, text: two?.text ?? formatHoursAndMinutes(seconds) };
   }
 
   // ---- week
@@ -176,9 +236,11 @@ export class AgentService {
     const sheet = buildWeekSheet(dayKeys, entries, this._sources.toPlace());
     const provider = this._sources.providerName();
 
+    const two = bothTotals(sheet.total, entries);
+
     const lines = [
-      `Week of ${weekdayName(monday)} ${monday}: ${formatHoursAndMinutes(sheet.total)} logged; ${provider} holds ${formatHoursAndMinutes(sheet.providerTotal)}`
-        + `${sheet.toPlaceTotal > 0 ? `; ${formatHoursAndMinutes(sheet.toPlaceTotal)} of interruptions to place` : ''}.`,
+      `Week of ${weekdayName(monday)} ${monday}: ${two ? two.text : `${formatHoursAndMinutes(sheet.total)} logged`}; ${provider} holds ${formatHoursAndMinutes(sheet.providerTotal)}`
+        + `${sheet.toPlaceTotal > 0 ? `; ${formatHoursAndMinutes(sheet.toPlaceTotal)} of interruptions to place` : ''}.${two ? ` ${two.note}` : ''}`,
       '',
       'Per day:'
     ];
@@ -199,6 +261,7 @@ export class AgentService {
       weekStart: monday,
       provider,
       total: duration(sheet.total),
+      onTasks: two ? duration(two.onTasksSeconds) : null,
       atProvider: duration(sheet.providerTotal),
       toPlace: duration(sheet.toPlaceTotal),
       days: sheet.days.map(day => ({
@@ -241,7 +304,7 @@ export class AgentService {
     });
     const logged = workTimeSeconds(entries);
 
-    const lines = [`Week of ${weekdayName(monday)} ${monday}${result.closed ? ', closed' : ''}: ${describeWeekCheck(logged, result)}`];
+    const lines = [`Week of ${weekdayName(monday)} ${monday}${result.closed ? ', closed' : ''}: ${describeWeekCheck(logged, result, bothTotals(logged, entries) !== null)}`];
     for (const issue of result.issues) {
       lines.push('', `- ${issue.title}`);
       for (const detail of issue.details) lines.push(`  - ${detail}`);
@@ -306,39 +369,69 @@ export class AgentService {
     return this._actions;
   }
 
-  private start(taskName: string | undefined): AgentAnswer {
+  /**
+   * The open task a command acts on: the one named, or the only one -- the
+   * interruption, during one. With several and no name it is refused with
+   * them listed: the main task is the bar's choice, not what the caller said.
+   *
+   * `sessionId` is set only for a named one, which is then acted on alone.
+   */
+  private target(name: string | undefined, nothingOpen = 'Nothing is being timed.'): { session: ActiveSessionDTO; sessionId?: string } {
+    const session = this._sources.session();
+    if (!session) throw new AgentRefusal('refused', nothingOpen);
+    const open = this._sources.openSessions();
+    if (name) {
+      const named = open.filter(task => task.taskId === name || task.taskKey.toLowerCase() === name.toLowerCase());
+      if (named.length === 1) return { session: named[0], sessionId: named[0].sessionId };
+      if (named.length > 1) throw new AgentRefusal('invalid-request', `Several open tasks are ${name}, so nothing changed: name one by its id.\n${describeOpen(open)}`);
+      throw new AgentRefusal('not-found', `${name} is not being timed, so nothing changed. ${this.describeNow()}`);
+    }
+    if (session.interruption || open.length <= 1) return { session };
+    throw new AgentRefusal('invalid-request', `Several tasks are open, so nothing changed: say which one, with --task <key>.\n${describeOpen(open)}`);
+  }
+
+  private start(taskName: string | undefined, alongside: boolean): AgentAnswer {
     if (!taskName) throw new AgentRefusal('invalid-request', 'Name the task to start: its key, or its id.');
     const actions = this.actions();
     // As the window, the picker and the deck (2026-11-12): an interruption ends first.
     if (actions.isInterrupted()) throw new AgentRefusal('refused', END_THE_INTERRUPTION_FIRST);
     const task = this.findTask(taskName);
     const before = this._sources.session();
+    if (alongside) {
+      const open = this._sources.openSessions().find(session => session.taskId === task.id);
+      actions.startAlongside(task.id);
+      const already = open
+        ? `${task.key} ${task.title} ${open.status === 'PAUSED' ? 'was paused: the same timer goes on' : 'is already being timed: no second timer'}. `
+        : '';
+      return this.answer(`${already}${this.describeNow()}`, { stopped: null, ...this.nowData() });
+    }
     if (before?.taskId === task.id) {
-      return this.answer(`${task.key} ${task.title} is already being timed. ${describeSession(before)}`, { running: sessionData(before) });
+      return this.answer(`${task.key} ${task.title} is already being timed. ${this.describeNow()}`, this.nowData());
     }
     actions.startTask(task.id, task.title);
-    const after = this._sources.session();
     const switched = before ? `Stopped ${before.taskKey} ${before.taskTitle} after ${formatHoursAndMinutes(before.elapsedSeconds)}, logged. ` : '';
-    return this.answer(`${switched}${describeSession(after)}`, { stopped: before ? sessionData(before) : null, running: after ? sessionData(after) : null });
+    return this.answer(`${switched}${this.describeNow()}`, { stopped: before ? sessionData(before) : null, ...this.nowData() });
   }
 
-  private stop(note: string | undefined): AgentAnswer {
-    const session = this._sources.session();
-    if (!session) throw new AgentRefusal('refused', 'Nothing is being timed.');
+  private stop(note: string | undefined, taskName: string | undefined): AgentAnswer {
+    const { session, sessionId } = this.target(taskName);
     const interruption = session.interruption;
-    const result = this.actions().ending.complete(note, false);
+    const result = this.actions().ending.complete(note, false, sessionId);
     if (!result.success) throw new AgentRefusal('refused', 'SprintTicker did not stop it.');
-    const after = this._sources.session();
     const text = interruption
-      ? `Ended the interruption "${interruption.title}" after ${formatHoursAndMinutes(session.elapsedSeconds)}: it waits to be placed. ${describeSession(after)}`
+      ? `Ended the interruption "${interruption.title}" after ${formatHoursAndMinutes(session.elapsedSeconds)}: it waits to be placed. ${this.describeNow()}`
       : `Stopped ${session.taskKey} ${session.taskTitle}: ${formatHoursAndMinutes(result.loggedSeconds)} logged. `
-        + 'The user can undo it in SprintTicker for ten seconds; after that it is sent.';
-    return this.answer(text, { stopped: sessionData(session), logged: duration(result.loggedSeconds), running: after ? sessionData(after) : null });
+        + `The user can undo it in SprintTicker for ten seconds; after that it is sent.${this.stillOpen()}`;
+    return this.answer(text, { stopped: sessionData(session), logged: duration(result.loggedSeconds), ...this.nowData() });
   }
 
-  private done(confirmed: boolean): AgentAnswer {
-    const session = this._sources.session();
-    if (!session) throw new AgentRefusal('refused', 'Nothing is being timed.');
+  /** What goes on after a stop, said apart; nothing when no task is left. */
+  private stillOpen(): string {
+    return this._sources.session() ? `\n${this.describeNow()}` : '';
+  }
+
+  private done(confirmed: boolean, taskName: string | undefined): AgentAnswer {
+    const { session, sessionId } = this.target(taskName);
     if (session.interruption) throw new AgentRefusal('refused', 'An interruption is no task to mark done: stop it instead.');
     // Done moves the ticket at the provider: asked always, as the deck's
     // second press (S29). An agent's call is not the user's word.
@@ -353,27 +446,30 @@ export class AgentService {
       throw new AgentRefusal('needs-confirmation',
         `Marking ${session.taskKey} done changes it at ${this._sources.providerName()}.${notTheirs} Ask the user, then call again with confirmed.`);
     }
-    const result = this.actions().ending.complete(undefined, true);
+    const result = this.actions().ending.complete(undefined, true, sessionId);
     if (!result.success) throw new AgentRefusal('refused', 'SprintTicker did not finish it.');
     return this.answer(
       `Done: ${session.taskKey} ${session.taskTitle}, ${formatHoursAndMinutes(result.loggedSeconds)} logged. `
-        + 'The user can undo it in SprintTicker for ten seconds.',
-      { finished: sessionData(session), logged: duration(result.loggedSeconds) }
+        + `The user can undo it in SprintTicker for ten seconds.${this.stillOpen()}`,
+      { finished: sessionData(session), logged: duration(result.loggedSeconds), ...this.nowData() }
     );
   }
 
-  private pause(): AgentAnswer {
-    const session = this._sources.session();
-    if (session?.status !== 'TRACKING') throw new AgentRefusal('refused', session ? 'It is paused already.' : 'Nothing is being timed.');
-    this.actions().pause();
-    return this.answer(describeSession(this._sources.session()), { running: sessionData(this._sources.session() ?? session) });
+  private pause(taskName: string | undefined): AgentAnswer {
+    const { session, sessionId } = this.target(taskName);
+    if (session.status !== 'TRACKING') throw new AgentRefusal('refused', `${taskName ? session.taskKey : 'It'} is paused already.`);
+    this.actions().pause(sessionId);
+    return this.answer(this.describeNow(), this.nowData());
   }
 
-  private resume(): AgentAnswer {
-    const session = this._sources.session();
-    if (session?.status !== 'PAUSED') throw new AgentRefusal('refused', session ? 'It is not paused.' : 'Nothing is paused.');
-    this.actions().resume();
-    return this.answer(describeSession(this._sources.session()), { running: sessionData(this._sources.session() ?? session) });
+  private resume(taskName: string | undefined): AgentAnswer {
+    const { session, sessionId } = this.target(taskName, 'Nothing is paused.');
+    if (session.status !== 'PAUSED') throw new AgentRefusal('refused', `${taskName ? session.taskKey : 'It'} is not paused.`);
+    const actions = this.actions();
+    // A task an interruption holds comes back with its end, as in the window.
+    if (sessionId && actions.isInterrupted()) throw new AgentRefusal('refused', END_THE_INTERRUPTION_FIRST);
+    actions.resume(sessionId);
+    return this.answer(this.describeNow(), this.nowData());
   }
 
   /**
@@ -449,6 +545,16 @@ function duration(seconds: number): AgentDuration {
   return { seconds, text: formatHoursAndMinutes(seconds) };
 }
 
+/**
+ * The work time beside the time on tasks, in the window's words, when tasks
+ * ran together on purpose; null when one figure says it all.
+ */
+function bothTotals(workSeconds: number, entries: readonly (WorkedEntry & { alongside?: readonly string[] })[], openTasks = 0) {
+  const onTasksSeconds = timeOnTasksSeconds(entries);
+  const two = ranTogether(entries, openTasks) ? twoTotals(workSeconds, onTasksSeconds, formatHoursAndMinutes) : null;
+  return two && { text: `${two.work} ${WORK_TIME} and ${two.onTasks} on tasks`, note: two.note, onTasksSeconds };
+}
+
 function pad(n: number): string {
   return String(n).padStart(2, '0');
 }
@@ -504,17 +610,32 @@ function entryData(entry: WorklogDTO) {
   };
 }
 
-function describeSession(session: ActiveSessionDTO | null): string {
+/** The interruption alone, without the tasks it holds. */
+function describeInterruption(session: ActiveSessionDTO): string {
+  const { title, startedAtUtc } = session.interruption!;
+  return `An interruption, "${title}", is ${session.status === 'PAUSED' ? 'paused' : 'running'}: `
+    + `${formatHoursAndMinutes(session.elapsedSeconds)} so far since ${clock(new Date(startedAtUtc))}.`;
+}
+
+/** The open tasks, a line each, the main one marked; with its id where two share a key. */
+function describeOpen(open: readonly ActiveSessionDTO[]): string {
+  return open.map((task, i) => {
+    const shared = open.filter(other => other.taskKey === task.taskKey).length > 1;
+    const marks = [i === 0 ? 'main task' : null, shared ? `id ${task.taskId}` : null].filter(Boolean).join('; ');
+    return `- ${describeSession(task, marks ? ` (${marks})` : '')}`;
+  }).join('\n');
+}
+
+function describeSession(session: ActiveSessionDTO | null, mark = ''): string {
   if (!session) return 'Nothing is being timed.';
   const state = session.status === 'PAUSED' ? 'paused' : 'running';
   const time = formatHoursAndMinutes(session.elapsedSeconds);
   const held = session.interruption;
   if (held) {
     const holds = [held.interruptedTaskKey, held.interruptedTaskTitle].filter(Boolean).join(' ');
-    return `An interruption, "${held.title}", is ${state}: ${time} so far since ${clock(new Date(held.startedAtUtc))}.`
-      + `${holds ? ` It holds ${holds}, paused.` : ''}`;
+    return `${describeInterruption(session)}${holds ? ` It holds ${holds}, paused.` : ''}`;
   }
-  return `${session.taskKey} ${session.taskTitle} is ${state}: ${time} so far since ${clock(new Date(session.startTimeUtc))}.`
+  return `${session.taskKey} ${session.taskTitle}${mark} is ${state}: ${time} so far since ${clock(new Date(session.startTimeUtc))}.`
     + `${session.isAdHoc ? ' It is own work, kept in SprintTicker.' : ''}`;
 }
 

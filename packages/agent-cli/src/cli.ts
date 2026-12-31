@@ -1,4 +1,4 @@
-import { AGENT_COMMANDS, AGENT_TOKEN_ENV, AgentCommandSpec, AgentRequest, agentCommand } from '../../desktop-app/src/shared/agent-protocol';
+import { AGENT_COMMANDS, AGENT_TOKEN_ENV, AgentCommandSpec, AgentParamSpec, AgentRequest, agentCommand } from '../../desktop-app/src/shared/agent-protocol';
 import { ask, AskResult, ClientSettings, failureMessage } from './client';
 
 /** How the command ends, for a script or an agent reading `$?`. */
@@ -19,6 +19,15 @@ export interface CliIo {
 
 export type Asker = (command: string, request: AgentRequest, settings: ClientSettings) => Promise<AskResult>;
 
+/** The commands' column in `--help`: the longest of them. */
+const USAGE_WIDTH = 34;
+
+/** How an optional parameter is typed: `note`, `--confirmed`, `--task <task>`. */
+function optionalUsage(name: string, spec: AgentParamSpec): string {
+  if (spec.type === 'boolean') return `--${name}`;
+  return spec.named ? `--${name} <${name}>` : name;
+}
+
 /** `--help`: every command, from the protocol's own list. */
 export function usage(): string {
   const lines = [
@@ -30,8 +39,8 @@ export function usage(): string {
     'Commands:'
   ];
   for (const command of AGENT_COMMANDS) {
-    const args = Object.entries(command.params).map(([name, p]) => (p.required ? `<${name}>` : `[${name}]`)).join(' ');
-    lines.push(`  ${`${command.name} ${args}`.trimEnd().padEnd(22)} ${command.description}`);
+    const args = Object.entries(command.params).map(([name, p]) => (p.required ? `<${name}>` : `[${optionalUsage(name, p)}]`)).join(' ');
+    lines.push(`  ${`${command.name} ${args}`.trimEnd().padEnd(USAGE_WIDTH)} ${command.description}`);
   }
   lines.push(
     '',
@@ -47,7 +56,8 @@ export function usage(): string {
 /**
  * The parameters of `command` from what follows it on the command line:
  * positional in the order the protocol lists them, or `--name value`; the
- * last positional takes the rest of the words ("tasks lantern glow").
+ * last positional takes the rest of the words ("tasks lantern glow"). One
+ * marked `named` is never positional: `stop`'s words stay its note.
  */
 export function parseArgs(command: AgentCommandSpec, args: readonly string[]): { request: AgentRequest; json: boolean } | string {
   const request: AgentRequest = {};
@@ -73,8 +83,12 @@ export function parseArgs(command: AgentCommandSpec, args: readonly string[]): {
     }
     positional.push(arg);
   }
-  const names = Object.entries(command.params).filter(([, p]) => p.type === 'string').map(([name]) => name);
-  if (positional.length > 0 && names.length === 0) return `${command.name} takes no arguments.`;
+  const strings = Object.entries(command.params).filter(([, p]) => p.type === 'string');
+  const names = strings.filter(([, p]) => !p.named).map(([name]) => name);
+  if (positional.length > 0 && names.length === 0) {
+    const named = strings.map(([name, p]) => optionalUsage(name, p)).join(' ');
+    return named ? `${command.name} takes no loose words, only ${named}.` : `${command.name} takes no arguments.`;
+  }
   names.forEach((name, i) => {
     if (i >= positional.length || request[name] !== undefined) return;
     request[name] = i === names.length - 1 ? positional.slice(i).join(' ') : positional[i];

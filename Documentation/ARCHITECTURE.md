@@ -353,7 +353,8 @@ command that names no session acts on the main one. So a surface that knows
 one session works unchanged; the others are reached by session id
 (`pauseSession(reason, id)`, `stopSession(…, { sessionId })`). The window and
 the mini timer do so through `session:act` and `session:start-alongside`
-(`services/open-task-commands.ts`); the bar, the deck and the command line
+(`services/open-task-commands.ts`), and the AI agents' `task` and `alongside`
+(`services/agent-actions.ts`); the bar and the deck
 act on the main one only. The rules:
 
 - **A normal start replaces only the main task.** `startTask(…, { alongside:
@@ -1658,7 +1659,7 @@ It imports only from `desktop-app/src/shared/`, which is where the fonts and
 
 ## 8. Testing
 
-Vitest, 4255 tests across 211 files, in two projects: `main` in Node for
+Vitest, 4355 tests across 219 files, in two projects: `main` in Node for
 `src/main` and `src/shared`, and `renderer` in jsdom for React smoke tests
 (`tests/renderer/`). The renderer's tests mount every view against a mock
 bridge typed as the whole `IElectronAPI`, so bridge drift fails the typecheck.

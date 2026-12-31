@@ -815,6 +815,10 @@
       once, and <strong>on tasks</strong>, every task&#39;s own time added up. A line under them
       gives the difference. With no tasks timed together, there is one figure, as
       before.</p>
+      <p>An AI agent and the <code>sprintticker</code> command do the same: ask for a task
+      <strong>alongside</strong> the others, and name the task to stop, pause, resume or mark
+      done (<code>sprintticker stop --task MG-12</code>). With several tasks open and none
+      named, nothing changes and the agent is given the list to ask you about.</p>
       <p>☀️ <strong>The morning card.</strong> The first time you open Today on a working day,
       before anything is timed, it starts with what yesterday left: <strong>Carry on
       with MG-12?</strong> -- the last task you timed, still open and yours, with
@@ -2871,7 +2875,8 @@
       one session works unchanged; the others are reached by session id
       (<code>pauseSession(reason, id)</code>, <code>stopSession(…, { sessionId })</code>). The window and
       the mini timer do so through <code>session:act</code> and <code>session:start-alongside</code>
-      (<code>services/open-task-commands.ts</code>); the bar, the deck and the command line
+      (<code>services/open-task-commands.ts</code>), and the AI agents&#39; <code>task</code> and <code>alongside</code>
+      (<code>services/agent-actions.ts</code>); the bar and the deck
       act on the main one only. The rules:</p>
       <ul>
       <li><strong>A normal start replaces only the main task.</strong> <code>startTask(…, { alongside: true })</code> replaces none. A task already open goes on, resumed if it was
@@ -4223,7 +4228,7 @@
       <code>isValidDeviceHost</code> live.</p>
       <hr>
       <h3 id="architecture-testing">8. Testing</h3>
-      <p>Vitest, 4255 tests across 211 files, in two projects: <code>main</code> in Node for
+      <p>Vitest, 4355 tests across 219 files, in two projects: <code>main</code> in Node for
       <code>src/main</code> and <code>src/shared</code>, and <code>renderer</code> in jsdom for React smoke tests
       (<code>tests/renderer/</code>). The renderer&#39;s tests mount every view against a mock
       bridge typed as the whole <code>IElectronAPI</code>, so bridge drift fails the typecheck.
@@ -4900,12 +4905,12 @@
       <tbody><tr>
       <td align="left"><code>now</code></td>
       <td align="left">--</td>
-      <td align="left">What runs or is paused, its time, an interruption and the task it holds</td>
+      <td align="left">Each task open, running or paused, its time and which is the main one (<code>openTasks</code>); an interruption and what it holds. <code>running</code> is what a command without <code>task</code> acts on</td>
       </tr>
       <tr>
       <td align="left"><code>day</code></td>
       <td align="left"><code>day</code>: <code>today</code> (default), <code>yesterday</code>, <code>last-working-day</code> or <code>YYYY-MM-DD</code></td>
-      <td align="left">The day&#39;s entries in the order worked, the total, each task&#39;s share, where the sends stand</td>
+      <td align="left">The day&#39;s entries in the order worked, the total, each task&#39;s share, where the sends stand. When tasks ran together, <code>total</code> is the work time and <code>onTasks</code> every task&#39;s own, else null; <code>withRunning</code> has both with the tasks running now, when several are open</td>
       </tr>
       <tr>
       <td align="left"><code>week</code></td>
@@ -4929,25 +4934,29 @@
       </tr>
       <tr>
       <td align="left"><code>start</code></td>
-      <td align="left"><code>task</code>: a key, or the id <code>tasks</code> gives</td>
-      <td align="left">Starts it; with one running, switches (the one running is stopped and logged). Refused during an interruption</td>
+      <td align="left"><code>task</code>: a key, or the id <code>tasks</code> gives; <code>alongside</code>: true to stop nothing</td>
+      <td align="left">Starts it; with one running, switches (the main task is stopped and logged). Alongside a task already open, says so and starts no second timer. Refused during an interruption</td>
       </tr>
       <tr>
       <td align="left"><code>stop</code></td>
-      <td align="left"><code>note</code> (optional): the entry&#39;s note</td>
-      <td align="left">Stops and logs, held ten seconds for the user&#39;s Undo; during an interruption, ends it and takes the held task up again</td>
+      <td align="left"><code>note</code> (optional): the entry&#39;s note; <code>task</code></td>
+      <td align="left">Stops and logs, held ten seconds for the user&#39;s Undo; during an interruption, ends it and takes the held tasks up again</td>
       </tr>
       <tr>
       <td align="left"><code>done</code></td>
-      <td align="left"><code>confirmed</code>: true once the user said yes</td>
+      <td align="left"><code>confirmed</code>: true once the user said yes; <code>task</code></td>
       <td align="left">Stop, then Done at the provider, with the same Undo; without <code>confirmed</code>, nothing happens</td>
       </tr>
       <tr>
       <td align="left"><code>pause</code>, <code>resume</code></td>
-      <td align="left">--</td>
+      <td align="left"><code>task</code></td>
       <td align="left">The pause button</td>
       </tr>
       </tbody></table></div>
+      <p><code>task</code> names the open task to act on, by its key or id, and that task alone.
+      It may be left out with one task open, and during an interruption, when the
+      command acts on the interruption. With several tasks open and no <code>task</code>,
+      nothing changes: <code>400 invalid-request</code> lists them.</p>
       <p>The writes are the window&#39;s own commands: the picker&#39;s start, Stop and
       Done through <code>SessionEnding</code> with their Undo, the engine&#39;s pause. An
       agent&#39;s stop shows the Undo bar in the app like a click&#39;s.</p>
@@ -4981,12 +4990,12 @@
       <tr>
       <td align="left"><code>400</code></td>
       <td align="left"><code>invalid-request</code></td>
-      <td align="left">A parameter it cannot read: a day that is not one; a key several tasks share (the user&#39;s own work), listed to choose by id</td>
+      <td align="left">A parameter it cannot read: a day that is not one; a key several tasks share (the user&#39;s own work), listed to choose by id; several tasks open and none named</td>
       </tr>
       <tr>
       <td align="left"><code>404</code></td>
       <td align="left"><code>not-found</code></td>
-      <td align="left">No such command; no working day to go back to; no task by that key</td>
+      <td align="left">No such command; no working day to go back to; no task by that key, or not an open one</td>
       </tr>
       <tr>
       <td align="left"><code>409</code></td>

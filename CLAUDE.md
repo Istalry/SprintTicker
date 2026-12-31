@@ -395,7 +395,7 @@ CI. Six things about it cost time to find:
 holds no rule** (AGENT-INTERFACE.md). The command-line tool and the MCP
 server import `shared/agent-protocol.ts` alone and print the `text` the app
 wrote: which day "yesterday" is, the totals and a state's words are
-`AgentService`'s, from the window's own functions. Three things about it:
+`AgentService`'s, from the window's own functions. Four things about it:
 - **Never from the database file**, even when the app is closed: an agent's
   shell may see another copy of it (§7), and opening it migrates it.
 - **Off until the user turns it on, and behind a token** -- after the
@@ -406,6 +406,11 @@ wrote: which day "yesterday" is, the totals and a state's words are
 - **A command is a reader until it is a write the window already makes.**
   A read goes through the readers the window's channels use; a write, the
   same commands a click, a bar press or a deck key reach.
+- **With several tasks open, a command without `task` changes nothing** and
+  lists them; never fall back to the main one. Two traps: a named task is
+  resumed by its session id, since the engine's plain resume also brings
+  back what a break holds; and a new field of an answer must not reuse a
+  name -- a day already has `tasks`, so the open ones are `openTasks`.
 
 A duplicated constant is a bug waiting to happen here, not a style question:
 main and the renderer have shipped contradictory copies of the notification

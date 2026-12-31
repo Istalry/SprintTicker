@@ -1,4 +1,5 @@
 import { AgentService } from '../services/agent-service';
+import { agentActions } from '../services/agent-actions';
 import { checkOwnWork } from '../../shared/own-work';
 import { AgentAccess } from '../api/agent-api';
 import type { AgentAccessDTO, AgentLaunch, AgentSetupMissing } from '../../shared/agent-setup';
@@ -382,6 +383,7 @@ export class IPCHandlerRegistry {
       const schedule = this.contextScheduleService;
       this._agentService = new AgentService({
         session: () => this.engine.getCurrentSession(),
+        openSessions: () => this.engine.getOpenSessions(),
         worklogsOn: dateKey => this.worklogRepo.getWorklogsByDate(dateKey),
         worklogsBetween: (from, to) => this.worklogRepo.getWorklogsBetween(from, to),
         toPlace: () => this.interruptions().getToPlace(),
@@ -399,15 +401,7 @@ export class IPCHandlerRegistry {
         listedTasks: () => this.taskRepo.getAllListed(),
         ownTasks: () => this.taskRepo.getOwnListed(),
         projects: () => this.projectRepo.getAllProjects()
-      }, {
-        // The window's own commands (AGENT-INTERFACE.md §6): the picker's
-        // start, Stop and Done with their Undo, the pause button.
-        startTask: (taskId, title) => { this.engine.startTask(taskId, false, title); },
-        isInterrupted: () => this.engine.isInterrupted(),
-        ending: this.sessionEnding,
-        pause: () => { this.engine.pauseSession(); },
-        resume: () => { this.engine.resumeSession(); }
-      });
+      }, agentActions(this.engine, this.sessionEnding));
     }
     return this._agentService;
   }

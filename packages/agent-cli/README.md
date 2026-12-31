@@ -32,7 +32,9 @@ sprintticker check
 sprintticker to-place
 sprintticker tasks lantern glow
 sprintticker start MG-12
+sprintticker start MG-13 --alongside      # stops nothing
 sprintticker stop "Pairing with Rin"
+sprintticker stop --task MG-12 "Pairing with Rin"
 sprintticker done --confirmed
 sprintticker pause
 sprintticker --help
@@ -40,8 +42,13 @@ sprintticker --help
 
 Each command takes its parameters in order, or as `--name value`; `--json`
 prints the whole answer. Exit codes: 0 answered, 1 refused (access off, a
-wrong token, a day that is not one, Done not confirmed), 2 not understood, 3 SprintTicker not
+wrong token, a day that is not one, Done not confirmed, several tasks open
+and none named), 2 not understood, 3 SprintTicker not
 running.
+
+With several tasks open, `stop`, `done`, `pause` and `resume` need `--task`:
+without it they change nothing and list the tasks. The words after `stop`
+are always its note, never a task.
 
 ## The MCP server
 

@@ -264,16 +264,21 @@ as the body. The commands are `AGENT_COMMANDS`:
 
 | Command | Parameters | Answers |
 | :--- | :--- | :--- |
-| `now` | -- | What runs or is paused, its time, an interruption and the task it holds |
-| `day` | `day`: `today` (default), `yesterday`, `last-working-day` or `YYYY-MM-DD` | The day's entries in the order worked, the total, each task's share, where the sends stand |
+| `now` | -- | Each task open, running or paused, its time and which is the main one (`openTasks`); an interruption and what it holds. `running` is what a command without `task` acts on |
+| `day` | `day`: `today` (default), `yesterday`, `last-working-day` or `YYYY-MM-DD` | The day's entries in the order worked, the total, each task's share, where the sends stand. When tasks ran together, `total` is the work time and `onTasks` every task's own, else null; `withRunning` has both with the tasks running now, when several are open |
 | `week` | `week`: `this-week` (default), `last-week`, or any of its days | Time per day, project and task; what the provider holds; time to place |
 | `check` | `week`, as above | Check my week's list |
 | `to-place` | -- | Interruptions waiting to be placed |
 | `tasks` | `search`: a key or words | Matching tasks, an exact key first, the user's own work included |
-| `start` | `task`: a key, or the id `tasks` gives | Starts it; with one running, switches (the one running is stopped and logged). Refused during an interruption |
-| `stop` | `note` (optional): the entry's note | Stops and logs, held ten seconds for the user's Undo; during an interruption, ends it and takes the held task up again |
-| `done` | `confirmed`: true once the user said yes | Stop, then Done at the provider, with the same Undo; without `confirmed`, nothing happens |
-| `pause`, `resume` | -- | The pause button |
+| `start` | `task`: a key, or the id `tasks` gives; `alongside`: true to stop nothing | Starts it; with one running, switches (the main task is stopped and logged). Alongside a task already open, says so and starts no second timer. Refused during an interruption |
+| `stop` | `note` (optional): the entry's note; `task` | Stops and logs, held ten seconds for the user's Undo; during an interruption, ends it and takes the held tasks up again |
+| `done` | `confirmed`: true once the user said yes; `task` | Stop, then Done at the provider, with the same Undo; without `confirmed`, nothing happens |
+| `pause`, `resume` | `task` | The pause button |
+
+`task` names the open task to act on, by its key or id, and that task alone.
+It may be left out with one task open, and during an interruption, when the
+command acts on the interruption. With several tasks open and no `task`,
+nothing changes: `400 invalid-request` lists them.
 
 The writes are the window's own commands: the picker's start, Stop and
 Done through `SessionEnding` with their Undo, the engine's pause. An
@@ -289,8 +294,8 @@ as text, times local with their offset. A refusal is
 | `404` | `off` | Access is off (Settings › Data › AI agents), as for any unknown path |
 | `403` | `unauthorized` | The `Host` is not `127.0.0.1:<port>` or `localhost:<port>`: DNS rebinding |
 | `401` | `unauthorized` | No `Authorization: Bearer <token>`, or a wrong one |
-| `400` | `invalid-request` | A parameter it cannot read: a day that is not one; a key several tasks share (the user's own work), listed to choose by id |
-| `404` | `not-found` | No such command; no working day to go back to; no task by that key |
+| `400` | `invalid-request` | A parameter it cannot read: a day that is not one; a key several tasks share (the user's own work), listed to choose by id; several tasks open and none named |
+| `404` | `not-found` | No such command; no working day to go back to; no task by that key, or not an open one |
 | `409` | `refused` | A write that does not apply now: nothing to stop, already paused, a start during an interruption |
 | `409` | `needs-confirmation` | `done` without `confirmed`: ask the user, then call again |
 

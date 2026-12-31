@@ -73,6 +73,19 @@ describe('sprintticker, the AI agent\'s client', () => {
       expect(runs[0]).toEqual(['tasks', { search: 'lantern glow' }]);
     });
 
+    it('Stop_LooseWordsAreTheNote_TheTaskOnlyByItsName', async () => {
+      await runCli(['stop', 'Pairing', 'with', 'Rin'], settings, io);
+      await runCli(['stop', '--task', 'MG-12', 'Pairing', 'with', 'Rin'], settings, io);
+      await runCli(['start', 'MG-12', '--alongside'], settings, io);
+
+      expect(runs).toEqual([
+        ['stop', { note: 'Pairing with Rin' }],
+        ['stop', { note: 'Pairing with Rin', task: 'MG-12' }],
+        ['start', { task: 'MG-12', alongside: true }]
+      ]);
+      expect(usage()).toMatch(/stop \[note\] \[--task <task>\] .*\n.*done \[--confirmed\] \[--task <task>\]/);
+    });
+
     it('ATool_ByItsMcpName_Works_Too', async () => {
       expect(await runCli(['get_running'], settings, io)).toBe(EXIT.OK);
       expect(runs[0][0]).toBe('now');
@@ -108,7 +121,11 @@ describe('sprintticker, the AI agent\'s client', () => {
       [['nope'], /No command "nope"/],
       [['tasks'], /tasks needs <search>/],
       [['now', 'extra'], /now takes no arguments/],
-      [['day', '--when', 'x'], /day has no --when/]
+      [['day', '--when', 'x'], /day has no --when/],
+      // Read as a stop of "the one running", a bare key would act on another task.
+      [['pause', 'MG-12'], /pause takes no loose words, only --task <task>/],
+      [['done', 'MG-12'], /done takes no loose words, only --task <task>/],
+      [['stop', '--task'], /--task needs a value/]
     ])('Usage_%j_Exit2_NothingAsked', async (argv, message) => {
       expect(await runCli(argv, settings, io)).toBe(EXIT.USAGE);
 
@@ -176,6 +193,21 @@ describe('sprintticker, the AI agent\'s client', () => {
 
       expect(answer).toMatchObject({ result: { content: [{ type: 'text', text: 'the day answer' }], structuredContent: { name: 'day' }, isError: false } });
       expect(runs[0]).toEqual(['day', { day: 'yesterday' }]);
+    });
+
+    it('ToolsCall_AlongsideAndTask_AreTheToolsOwnParameters', async () => {
+      const mcp = new McpServer(settings, ask, '1');
+      const { result } = await rpc(mcp, 'tools/list') as { result: { tools: Array<ReturnType<typeof toolOf>> } };
+      const schemaOf = (tool: string) => result.tools.find(t => t.name === tool)!.inputSchema;
+      expect(schemaOf('start_task')).toMatchObject({ properties: { alongside: { type: 'boolean' } }, required: ['task'] });
+      for (const tool of ['stop_task', 'mark_done', 'pause_task', 'resume_task']) {
+        expect(schemaOf(tool)).toMatchObject({ properties: { task: { type: 'string' } } });
+        expect(schemaOf(tool)).not.toHaveProperty('required');
+      }
+
+      await rpc(mcp, 'tools/call', { name: 'start_task', arguments: { task: 'MG-12', alongside: true } });
+
+      expect(runs[0]).toEqual(['start', { task: 'MG-12', alongside: true }]);
     });
 
     it('ToolsCall_ARefusal_IsTheToolsErrorAnswer_NotAProtocolError', async () => {

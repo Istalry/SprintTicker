@@ -37,6 +37,8 @@ export interface AgentParamSpec {
   type: AgentParamType;
   description: string;
   required?: boolean;
+  /** Given by its name only, `--task MG-12`: loose words on the command line are never read as it. */
+  named?: boolean;
 }
 
 export interface AgentCommandSpec {
@@ -61,12 +63,18 @@ const WEEK_PARAM: AgentParamSpec = {
   description: `The week: ${AGENT_WEEK_WORDS.join(', ')}, or any of its days (${AGENT_DAY_WORDS.join(', ')}, YYYY-MM-DD). This week when left out.`
 };
 
+const OPEN_TASK_PARAM: AgentParamSpec = {
+  type: 'string',
+  named: true,
+  description: 'Which open task: its key (MG-12), or its id when two share the key. Needed when several tasks are open: without it nothing changes, and they are listed. During an interruption, leave it out to act on the interruption.'
+};
+
 /** Every command, in the order `--help` and `tools/list` show them. */
 export const AGENT_COMMANDS: readonly AgentCommandSpec[] = [
   {
     name: 'now',
     tool: 'get_running',
-    description: 'What is being timed now: the task, running or paused, its time so far, and an interruption with the task it holds.',
+    description: 'What is being timed now: each task open, running or paused, its time so far, which one is the main task, and an interruption with what it holds.',
     writes: false,
     params: {}
   },
@@ -108,37 +116,43 @@ export const AGENT_COMMANDS: readonly AgentCommandSpec[] = [
   {
     name: 'start',
     tool: 'start_task',
-    description: 'Starts timing a task, by its key (MG-12) or its id from find_tasks. With a task running, switches to it: the one running stops and its time is logged. Refused during an interruption. The user can undo a stop in SprintTicker for ten seconds.',
+    description: 'Starts timing a task, by its key (MG-12) or its id from find_tasks. With a task running, switches to it: the main task stops and its time is logged. With alongside, nothing stops and the tasks are timed together: use it only when the user asked for both at once. Refused during an interruption. The user can undo a stop in SprintTicker for ten seconds.',
     writes: true,
-    params: { task: { type: 'string', description: 'The task\'s key, or its id when several tasks share the key (the user\'s own work).', required: true } }
+    params: {
+      task: { type: 'string', description: 'The task\'s key, or its id when several tasks share the key (the user\'s own work).', required: true },
+      alongside: { type: 'boolean', description: 'True to keep every running task running, and time this one beside them.' }
+    }
   },
   {
     name: 'stop',
     tool: 'stop_task',
-    description: 'Stops the task being timed and logs its time, which is sent to the provider after ten seconds the user can undo in SprintTicker. During an interruption, ends the interruption and takes the held task up again.',
+    description: 'Stops the task being timed and logs its time, which is sent to the provider after ten seconds the user can undo in SprintTicker. During an interruption, ends the interruption and takes up again the tasks it paused.',
     writes: true,
-    params: { note: { type: 'string', description: 'The entry\'s note, shown at the provider. Left out, SprintTicker writes its own.' } }
+    params: {
+      note: { type: 'string', description: 'The entry\'s note, shown at the provider. Left out, SprintTicker writes its own.' },
+      task: OPEN_TASK_PARAM
+    }
   },
   {
     name: 'done',
     tool: 'mark_done',
     description: 'Stops the task being timed, logs its time, and marks the task done at the provider (Jira, OpenProject). Ask the user first, then call it with confirmed: without it, nothing happens.',
     writes: true,
-    params: { confirmed: { type: 'boolean', description: 'True once the user said yes to marking the task done.' } }
+    params: { confirmed: { type: 'boolean', description: 'True once the user said yes to marking the task done.' }, task: OPEN_TASK_PARAM }
   },
   {
     name: 'pause',
     tool: 'pause_task',
     description: 'Pauses the task being timed; nothing is logged.',
     writes: true,
-    params: {}
+    params: { task: OPEN_TASK_PARAM }
   },
   {
     name: 'resume',
     tool: 'resume_task',
     description: 'Resumes the paused task.',
     writes: true,
-    params: {}
+    params: { task: OPEN_TASK_PARAM }
   }
 ];
 

@@ -262,6 +262,11 @@ once, and **on tasks**, every task's own time added up. A line under them
 gives the difference. With no tasks timed together, there is one figure, as
 before.
 
+An AI agent and the `sprintticker` command do the same: ask for a task
+**alongside** the others, and name the task to stop, pause, resume or mark
+done (`sprintticker stop --task MG-12`). With several tasks open and none
+named, nothing changes and the agent is given the list to ask you about.
+
 ☀️ **The morning card.** The first time you open Today on a working day,
 before anything is timed, it starts with what yesterday left: **Carry on
 with MG-12?** -- the last task you timed, still open and yours, with

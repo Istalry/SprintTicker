@@ -8,6 +8,7 @@ import { TimeTrackingEngine } from '../src/main/engine/time-tracking-engine';
 import { UndoService } from '../src/main/services/undo-service';
 import { undoableSessionEnding } from '../src/main/services/undoable-commands';
 import { AgentService } from '../src/main/services/agent-service';
+import { agentActions } from '../src/main/services/agent-actions';
 import { UNDO_WINDOW_MS } from '../src/main/sync/sync-constants';
 import { END_THE_INTERRUPTION_FIRST } from '../src/shared/interruption';
 import type { ProviderManager } from '../src/main/providers/provider-manager';
@@ -73,6 +74,7 @@ describe('AgentService, the writes', () => {
     undo = new UndoService();
     agent = new AgentService({
       session: () => engine.getCurrentSession(),
+      openSessions: () => engine.getOpenSessions(),
       worklogsOn: day => worklogs.getWorklogsByDate(day),
       worklogsBetween: (from, to) => worklogs.getWorklogsBetween(from, to),
       toPlace: () => [],
@@ -83,13 +85,7 @@ describe('AgentService, the writes', () => {
       listedTasks: () => tasks.getAllListed(),
       ownTasks: () => tasks.getOwnListed(),
       projects: () => projects.getAllProjects()
-    }, {
-      startTask: (taskId, title) => { engine.startTask(taskId, false, title); },
-      isInterrupted: () => engine.isInterrupted(),
-      ending: undoableSessionEnding({ db: dbConn.getDb(), undo, engine }, renderer),
-      pause: () => { engine.pauseSession(); },
-      resume: () => { engine.resumeSession(); }
-    });
+    }, agentActions(engine, undoableSessionEnding({ db: dbConn.getDb(), undo, engine }, renderer)));
   });
 
   afterEach(() => {
@@ -226,7 +222,7 @@ describe('AgentService, the writes', () => {
 
   it('Writes_WithoutActions_Refused_ReadsStillAnswer', () => {
     const readsOnly = new AgentService({
-      session: () => null, worklogsOn: () => [], worklogsBetween: () => [], toPlace: () => [], schedule: () => null,
+      session: () => null, openSessions: () => [], worklogsOn: () => [], worklogsBetween: () => [], toPlace: () => [], schedule: () => null,
       weekChanges: () => null, providerName: () => 'Jira', isWorkingDay: () => true, listedTasks: () => [A], ownTasks: () => [], projects: () => []
     });
 

@@ -60,16 +60,16 @@ the list is `AGENT_COMMANDS` in `shared/agent-protocol.ts`.
 
 | Command | MCP tool | Answers or does | Built from |
 | :--- | :--- | :--- | :--- |
-| `now` | `get_running` | What runs or is paused, its time, an interruption and the task it holds | `engine.getCurrentSession()` |
+| `now` | `get_running` | Each task open, running or paused, its time, which one is the main task, an interruption and what it holds | `engine.getCurrentSession()`, `getOpenSessions()` |
 | `day [<day>]` | `get_day` | A day's entries in the order worked, the total, each task's share, where the sends stand | `getWorklogsByDate`, `summarizeDay`, `describeSends` |
 | `week [<day>]` | `get_week` | Time per project, task and day; what the provider holds; time to place | `getWorklogsBetween`, `buildWeekSheet` |
 | `check [<day>]` | `check_week` | Check my week's list: to place, not sent, refused, gaps, overlaps, changes after the close | `checkWeek`, `describeWeekCheck` |
 | `to-place` | `get_to_place` | Interruptions waiting to be placed | `InterruptionService.getToPlace` |
 | `tasks <words>` | `find_tasks` | Tasks matching a key or words, the user's own work included | `getAllListed`, `getOwnListed`, `matchesSearch` |
-| `start <task>` | `start_task` | Starts a task by key or id; with one running, a switch | `engine.startTask`, refused during an interruption |
-| `stop [<note>]` | `stop_task` | Stops and logs what runs | `SessionEnding.complete` (Undo) |
-| `done --confirmed` | `mark_done` | Stops and marks the task done at the provider | `SessionEnding.complete(…, true)` (Undo) |
-| `pause` / `resume` | `pause_task` / `resume_task` | Pauses or resumes | `engine.pauseSession` / `resumeSession` |
+| `start <task> [--alongside]` | `start_task` | Starts a task by key or id; with one running, a switch. `--alongside` stops nothing | `engine.startTask`, `startAlongside`; refused during an interruption |
+| `stop [<note>] [--task <task>]` | `stop_task` | Stops and logs what runs, or the open task named | `SessionEnding.complete` (Undo) |
+| `done --confirmed [--task <task>]` | `mark_done` | Stops and marks the task done at the provider | `SessionEnding.complete(…, true)` (Undo) |
+| `pause` / `resume` `[--task <task>]` | `pause_task` / `resume_task` | Pauses or resumes | `engine.pauseSession` / `resumeSession` |
 
 A day is `today`, `yesterday`, `last-working-day` or `YYYY-MM-DD`, resolved
 **in main** on the app's clock and `WorkingCalendar`, so the client and the
@@ -87,7 +87,10 @@ Every answer is `{ protocol, readAt, text, data }`:
   content).
 - **Totals are given, never left to add up**, in seconds and as text
   (`formatHoursAndMinutes`). An agent summing twelve durations gets it
-  wrong often enough to matter.
+  wrong often enough to matter. When tasks ran together, a day and a week
+  give both of the window's figures: `total`, the work time, and `onTasks`.
+  `onTasks` is null when one figure says it all. With several tasks running,
+  today also has `withRunning`, the figures Today shows.
 - **Times are local with an offset** (`2026-11-12T14:05:00+01:00`) beside
   the UTC value. "What did I do at 3?" is a local question.
 - **States are words**: an entry's `syncState` comes with the word the
@@ -137,6 +140,16 @@ Undo bar shows in the app.
   a start is `engine.startTask`, refused during an interruption with
   `END_THE_INTERRUPTION_FIRST` as the window's, the picker's and the deck's
   are; pause and resume are the engine's.
+- **With several tasks open, a command never guesses which one.** `stop`,
+  `done`, `pause` and `resume` without `task` change nothing and list them.
+  The main task is what the bar shows, not what the caller said. With one
+  task, or during an interruption, no name is needed. A named task is acted
+  on alone, and a name that is not open is refused.
+- **`task` is given by its name only** (`named` in `AGENT_COMMANDS`): the
+  loose words after `stop` are its note.
+- **An older client keeps working.** The protocol is still 1: the new fields
+  are additions, and `running` is still what a command without a name acts
+  on. With several tasks open, an older client prints the refusal above.
 - **Done asks first**, as on the deck: it changes the ticket at the
   provider, so `mark_done` without `confirmed` answers `needs-confirmation`,
   and the tool's description tells the agent to confirm with the user.

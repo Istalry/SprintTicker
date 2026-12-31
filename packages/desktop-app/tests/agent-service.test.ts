@@ -36,6 +36,7 @@ describe('AgentService, the reads an AI agent asks for', () => {
     toPlace = [];
     sources = {
       session: () => session,
+      openSessions: () => (session && !session.interruption ? [session] : []),
       worklogsOn: day => worklogs.filter(w => new Date(w.startedAtUtc).getDate() === Number(day.slice(8))),
       worklogsBetween: () => worklogs,
       toPlace: () => toPlace,
