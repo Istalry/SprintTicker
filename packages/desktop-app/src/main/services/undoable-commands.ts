@@ -77,11 +77,13 @@ function sessionScopes(sessionId: string, taskId: string): RowScope[] {
 
 /**
  * The sessions an interruption held, which its end now resumes (2026-11-16):
- * Undo puts them back paused for the interruption, as they were.
+ * Undo puts them back paused for the interruption, as they were. One kept
+ * running is left out: the end changes nothing of it, and what the user did
+ * with it since is theirs.
  */
 function heldScopes(deps: UndoableDeps, ended: ActiveSessionDTO): RowScope[] {
   if (!ended.interruption) return [];
-  return deps.engine.getOpenSessions().flatMap((held): RowScope[] => [
+  return deps.engine.getOpenSessions().filter(open => open.status === 'PAUSED').flatMap((held): RowScope[] => [
     { table: 'active_sessions', where: 'id = ?', params: [held.sessionId] },
     { table: 'paused_intervals', where: 'session_id = ?', params: [held.sessionId] }
   ]);

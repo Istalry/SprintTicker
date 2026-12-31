@@ -366,6 +366,18 @@ act on the main one only. The rules:
   (`getHeldSessions`): Back, Resume without a name, or a start. "Not now"
   leaves them paused for good (`releaseHolds`). Starting alongside is refused
   during an interruption, as every start there is.
+- **A task can run on through an interruption** (2026-12-31). The
+  interruption pauses every task first; `keepRunning(interruptionId, ids)`
+  then takes those pauses back as if never made, and links each task with
+  the interruption (`session_links`, one pair at a time: a task that waits is
+  not linked). It works only on a task that waits for the interruption
+  running now, so a late click changes nothing. During an interruption a
+  session that is `TRACKING` is a kept one, and pausing it makes it wait
+  again. Lunch, the stand-up, End my day and the forgotten-session check
+  read the kept ones as well as the held ones. No window offers it yet.
+- **An interruption never goes on a task that kept running**: that task has
+  the minutes already. `checkPlacement` refuses it, before anything is
+  placed, by comparing the entries themselves.
 - **The tick runs while anything runs**, and is told only while the session
   shown moves. With the main task paused and others running, the engine emits
   `othersTick` instead, which reaches the windows and never the bar: its
@@ -517,7 +529,8 @@ would overlap. Two entries that share minutes are not held when:
 - they are of two tasks the user started alongside each other:
   `linkWithOpen` records each new session with every other one open
   (`session_links`), and the entries of both keep their session's id through
-  corrections, splits and moves. Moved onto one task they are held again,
+  corrections, splits and moves. A task kept running through an interruption
+  is linked with it the same way. Moved onto one task they are held again,
   the earlier one if the later was sent already;
 - one was worked inside the other's pause, as a placed interruption is.
   `worklogs.pauses` says when an entry was really worked, and the queue's SQL
@@ -554,7 +567,7 @@ Between syncs the engine reads each task being timed once a minute
 `OfflineSyncWorker.checkStanding`: a task closed or gone joins the unlisted
 set with its reason, an open one has its owner written to its row
 (`TaskRepository.setOwnership`), and the session is re-sent when either
-changed. Not during an interruption, for ad-hoc work or the app's own
+changed. Not for a task an interruption holds, ad-hoc work or the app's own
 projects, offline, or for a provider without the read; a failed read keeps
 what was known. The session says when the task was first seen leaving
 (`taskLeftAtUtc`), and `moveSessionTo` moves its time so far to another

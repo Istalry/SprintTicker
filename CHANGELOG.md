@@ -28,6 +28,12 @@
   taken out of a task and placed on another used to read as overlapping that
   task, and were not sent. Both entries now go.
 
+### Fixed
+
+- **The stand-up during an interruption brings your task back.** With one
+  task open, joining the stand-up from an interruption used to start a new
+  task named after the interruption when the stand-up ended.
+
 ## 2.1.0 — 2026-12-10
 
 ### Added

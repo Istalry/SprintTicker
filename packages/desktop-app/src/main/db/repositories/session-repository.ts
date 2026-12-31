@@ -85,6 +85,26 @@ export class SessionRepository {
     `).run({ id: sessionId });
   }
 
+  /**
+   * Records that two sessions run beside each other, and only those two: an
+   * interruption -- its fragment's id is its entry's session id -- and a task
+   * kept running through it. Not `linkWithOpen`, which takes the paused ones
+   * too: a task that waited shares no minute, and an overlap with it is real.
+   */
+  public link(sessionId: string, otherId: string): void {
+    this.dbConn.getDb()
+      .prepare('INSERT OR IGNORE INTO session_links (session_id, other_id) VALUES (@a, @b), (@b, @a)')
+      .run({ a: sessionId, b: otherId });
+  }
+
+  /** The sessions `sessionId` ran beside. */
+  public getLinkedIds(sessionId: string): string[] {
+    return this.dbConn.getDb()
+      .prepare<[string], { id: string }>('SELECT other_id AS id FROM session_links WHERE session_id = ?')
+      .all(sessionId)
+      .map(row => row.id);
+  }
+
   private static toDto(this: void, row: SessionRow): ActiveSessionDTO {
     const startTime = new Date(row.start_time_utc).getTime();
     const now = Date.now();

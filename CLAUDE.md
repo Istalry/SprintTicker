@@ -1090,6 +1090,16 @@ changing it:
   - **Two totals only where tasks ran together on purpose** (`ranTogether`):
     an overlap by mistake keeps one figure and its warning. The words are
     `twoTotals` in `shared/words.ts`, for every screen.
+- **During an interruption, a session that is TRACKING was kept running**
+  (`keepRunning`, 2026-12-31). So "the tasks the interruption holds" is no
+  longer every task that comes back: anything that ends an interruption
+  reads the kept ones too, or they are left timing. Three traps:
+  - **Pausing a kept one is waiting**: its pause takes the reason
+    `interruption`, whatever the caller said, or Stop would leave it paused.
+  - **Link one pair, never `linkWithOpen`**: a task that waited shares no
+    minute with the interruption, and a real overlap with it must be held.
+  - **Ask `checkPlacement` before anything is placed or closed**: the kept
+    task has those minutes already, and two entries of one task are held.
 - **The set-aside is the stand-up's alone now.** `switchSettingAside` puts
   a task aside to come back, and the stand-up restarts it unless it left
   the lists; an entry an interruption of the model before stored still

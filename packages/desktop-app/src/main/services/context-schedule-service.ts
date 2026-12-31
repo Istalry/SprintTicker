@@ -553,11 +553,21 @@ export class ContextScheduleService {
     return next;
   }
 
-  /** The tasks running now, the main one first, when several are open; null with one, which the caller knows. */
+  /**
+   * The tasks running now, the main one first, when several are open; null
+   * with one, which the caller knows. During an interruption, those that come
+   * back with its end, even one alone: the caller knows only the interruption.
+   */
   private runningBeside(current: ActiveSessionDTO | null): ActiveSessionDTO[] | null {
+    if (current?.interruption) return this.runningOrWaiting();
     const open = this.openSessions();
-    if (open.length <= 1) return null;
-    return current?.interruption ? this._engine.getHeldSessions('interruption') : open.filter(session => session.status === 'TRACKING');
+    return open.length <= 1 ? null : open.filter(session => session.status === 'TRACKING');
+  }
+
+  /** What an interruption's end leaves running: the tasks that wait for it, and those kept running. */
+  private runningOrWaiting(): ActiveSessionDTO[] {
+    const waiting = new Set(this._engine.getHeldSessions('interruption').map(session => session.sessionId));
+    return this.openSessions().filter(session => session.status === 'TRACKING' || waiting.has(session.sessionId));
   }
 
   /** Every open session, the main one first. A test double of the engine may know only the current one. */
@@ -768,21 +778,25 @@ export class ContextScheduleService {
    * sent at the task's stop rather than at 12:30.
    *
    * An interruption ends at lunch, and the tasks it held -- running before
-   * it -- take Lunch's pause from now, so the answer resumes them.
+   * it -- take Lunch's pause from now, so the answer resumes them. One kept
+   * running through it is paused with them.
    * Nothing running, or a session paused already, leaves the stored entry
    * alone.
    */
   private pauseForBreak(reason: 'lunch'): void {
     let session = this._engine.getCurrentSession();
     if (session?.interruption) {
-      const held = this._engine.getHeldSessions('interruption');
+      const held = this.runningOrWaiting();
       this._endingForLunch = true;
       try {
         this._engine.stopInterruption();
       } finally {
         this._endingForLunch = false;
       }
-      for (const task of held) this._engine.relabelPause('lunch', task.sessionId);
+      for (const task of held) {
+        if (task.status === 'TRACKING') this._engine.pauseSession('lunch', task.sessionId);
+        else this._engine.relabelPause('lunch', task.sessionId);
+      }
       if (held.length > 0) this.keepHeld(held[0], 'lunch');
       return;
     }
@@ -1241,8 +1255,11 @@ export class ContextScheduleService {
     this.dropSetAsideWhenAssignedToIt();
     const before = this._lastSeen;
     this.noteSeen(session);
-    // Any of them: one started or resumed beside the main one counts too.
-    if (![...this._lastSeen].some(([id, tracking]) => tracking && !before.get(id))) {
+    // Any of them: one started or resumed beside the main one counts too. Not
+    // one kept running through the interruption: it says what waits, and the
+    // user is still in the interruption.
+    const kept = (id: string): boolean => Boolean(session?.interruption) && id !== session?.sessionId;
+    if (![...this._lastSeen].some(([id, tracking]) => tracking && !before.get(id) && !kept(id))) {
       this.renameHeldQuestion();
       return;
     }

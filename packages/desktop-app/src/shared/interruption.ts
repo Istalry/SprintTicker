@@ -14,6 +14,15 @@ import { ArgumentException } from './dtos';
  */
 export const END_THE_INTERRUPTION_FIRST = 'End the interruption first: Back, Stop or Discard.';
 
+/**
+ * Why an interruption cannot go on a task that kept running during it: its
+ * minutes are in that task's time already, and would count twice there (the
+ * user's choice, 2026-12-31). The interruption still waits to be placed.
+ */
+export function alreadyCounts(taskKey: string): string {
+  return `${taskKey} already counts these minutes`;
+}
+
 /** What an interruption's task is called until the user names it. */
 export const INTERRUPTION_TITLE_PREFIX = 'Interruption';
 

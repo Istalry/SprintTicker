@@ -2883,6 +2883,18 @@
       (<code>getHeldSessions</code>): Back, Resume without a name, or a start. &quot;Not now&quot;
       leaves them paused for good (<code>releaseHolds</code>). Starting alongside is refused
       during an interruption, as every start there is.</li>
+      <li><strong>A task can run on through an interruption</strong> (2026-12-31). The
+      interruption pauses every task first; <code>keepRunning(interruptionId, ids)</code>
+      then takes those pauses back as if never made, and links each task with
+      the interruption (<code>session_links</code>, one pair at a time: a task that waits is
+      not linked). It works only on a task that waits for the interruption
+      running now, so a late click changes nothing. During an interruption a
+      session that is <code>TRACKING</code> is a kept one, and pausing it makes it wait
+      again. Lunch, the stand-up, End my day and the forgotten-session check
+      read the kept ones as well as the held ones. No window offers it yet.</li>
+      <li><strong>An interruption never goes on a task that kept running</strong>: that task has
+      the minutes already. <code>checkPlacement</code> refuses it, before anything is
+      placed, by comparing the entries themselves.</li>
       <li><strong>The tick runs while anything runs</strong>, and is told only while the session
       shown moves. With the main task paused and others running, the engine emits
       <code>othersTick</code> instead, which reaches the windows and never the bar: its
@@ -3053,7 +3065,8 @@
       <li>they are of two tasks the user started alongside each other:
       <code>linkWithOpen</code> records each new session with every other one open
       (<code>session_links</code>), and the entries of both keep their session&#39;s id through
-      corrections, splits and moves. Moved onto one task they are held again,
+      corrections, splits and moves. A task kept running through an interruption
+      is linked with it the same way. Moved onto one task they are held again,
       the earlier one if the later was sent already;</li>
       <li>one was worked inside the other&#39;s pause, as a placed interruption is.
       <code>worklogs.pauses</code> says when an entry was really worked, and the queue&#39;s SQL
@@ -3089,7 +3102,7 @@
       <code>OfflineSyncWorker.checkStanding</code>: a task closed or gone joins the unlisted
       set with its reason, an open one has its owner written to its row
       (<code>TaskRepository.setOwnership</code>), and the session is re-sent when either
-      changed. Not during an interruption, for ad-hoc work or the app&#39;s own
+      changed. Not for a task an interruption holds, ad-hoc work or the app&#39;s own
       projects, offline, or for a provider without the read; a failed read keeps
       what was known. The session says when the task was first seen leaving
       (<code>taskLeftAtUtc</code>), and <code>moveSessionTo</code> moves its time so far to another
@@ -4345,11 +4358,11 @@
       </tr>
       <tr>
       <td align="left"><code>interruption:choose-task</code></td>
-      <td align="left"><code>(taskId | null)</code>: where the running fragment&#39;s time goes when it ends -- placed there at Back, Stop, Another or a switch, never at a discard; null is Later. Kept in memory: after a restart it waits to be placed. The choice is <code>interruption.chosenTask</code> on the session</td>
+      <td align="left"><code>(taskId | null)</code>: where the running fragment&#39;s time goes when it ends -- placed there at Back, Stop, Another or a switch, never at a discard; null is Later. Kept in memory: after a restart it waits to be placed. The choice is <code>interruption.chosenTask</code> on the session. Refused for a task that kept running, and dropped if the task is kept afterwards</td>
       </tr>
       <tr>
       <td align="left"><code>interruption:place</code> / <code>interruption:place-many</code></td>
-      <td align="left"><code>(id, taskId)</code> / <code>(ids, taskId)</code>: a worklog of each fragment&#39;s span on the task, queued with the hold; an interruption of the model before has its worklog moved. Refused for one not waiting. Ten seconds to undo</td>
+      <td align="left"><code>(id, taskId)</code> / <code>(ids, taskId)</code>: a worklog of each fragment&#39;s span on the task, queued with the hold; an interruption of the model before has its worklog moved. Refused for one not waiting, and on a task that kept running during it (&quot;OP-12 already counts these minutes&quot;): then none of them is placed. Ten seconds to undo</td>
       </tr>
       <tr>
       <td align="left"><code>interruption:keep-off</code></td>

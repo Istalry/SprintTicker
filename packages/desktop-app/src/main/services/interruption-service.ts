@@ -13,6 +13,7 @@ export interface InterruptionServiceDeps {
   engine: Pick<
     TimeTrackingEngine,
     | 'placeInterruption'
+    | 'checkPlacement'
     | 'markLegacyInterruptionPlaced'
     | 'legacyWorklogOf'
     | 'keepInterruptionOff'
@@ -66,6 +67,8 @@ export class InterruptionService {
     const waiting = new Map(this._deps.engine.getInterruptionsToPlace().map(f => [f.id, f]));
     for (const id of ids) {
       if (!waiting.has(id)) throw new ArgumentException(`Interruption ${id} is not waiting to be placed.`, 'ids');
+      // Before any is placed: refused for one, none of them moves.
+      this._deps.engine.checkPlacement(id, taskId);
     }
     const point = this.capture(ids, taskId);
     for (const id of ids) {

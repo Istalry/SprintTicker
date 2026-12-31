@@ -287,11 +287,14 @@ export class ForgottenSessionService {
 
   /**
    * The sessions a question can be about: the one every surface shows --
-   * the main one, or the interruption -- and the others open beside it.
+   * the main one, or the interruption -- and the others open beside it. Beside
+   * an interruption that is the main one too, which may have kept running.
    */
   private askable(): ActiveSessionDTO[] {
     const current = this._engine.getCurrentSession();
-    return current ? [current, ...this._engine.getOpenSessions().slice(1)] : [];
+    if (!current) return [];
+    const open = this._engine.getOpenSessions();
+    return [current, ...(current.interruption ? open : open.slice(1))];
   }
 
   /**
