@@ -18,7 +18,7 @@ import type { BarInputDTO, BarInputKind } from '../../shared/bar-input';
 export type ActionHandler = (action: string, inputKey: string) => void;
 
 /** Two more than the menu shows: the open task and the previous one are left out. */
-const DECK_RECENT_READ = DECK_MAX_RECENT + 2;
+const BAR_RECENT_READ = DECK_MAX_RECENT + 2;
 
 /** Ends sessions with no scene, for a decoder with no renderer (tests). */
 const NO_SCENES = { renderTaskCompletionConfetti: () => undefined, renderTaskLogged: () => undefined } as unknown as DisplayRenderer;
@@ -88,6 +88,9 @@ export class InputDecoder {
   private _eodConfirmStep: number = 0;
   /** The session the bar's Pause just paused, which a second Pause stops until `until`. */
   private _stopArmed: { sessionId: string; until: number } | null = null;
+  /** The session the bar shows, and when one already open took its place, by itself or from the app. */
+  private _shownSessionId: string | null = null;
+  private _tookOverAt = Number.NEGATIVE_INFINITY;
   private _menu: OpenMenu | null = null;
   private _menuDeps: BarMenuDeps = {};
   private _unregisterMenu: (() => void) | null = null;
@@ -125,6 +128,7 @@ export class InputDecoder {
     // the old picker held the display over the new session (2026-10).
     this._engine.subscribe(session => {
       if (this._menu && this._menu.builtFor !== InputDecoder.menuKey(session)) this.closeMenu();
+      this.noteShown(session);
     });
   }
 
@@ -360,6 +364,19 @@ export class InputDecoder {
     }
   }
 
+  /**
+   * With several tasks timed, the main one's end puts the next on the bar by
+   * itself: a Pause under way was about the one before. A task just started
+   * is not that -- whoever started it means it.
+   */
+  private noteShown(session: ActiveSessionDTO | null): void {
+    const id = session?.sessionId ?? null;
+    if (id === this._shownSessionId) return;
+    const wasOpen = session !== null && Date.now() - Date.parse(session.startTimeUtc) > BAR_ANSWER_SETTLE_MS;
+    if (this._shownSessionId !== null && wasOpen) this._tookOverAt = Date.now();
+    this._shownSessionId = id;
+  }
+
   /** Pause: yes, in whatever the bar shows; again, stop. */
   private pause(key: string): string {
     const session = this._engine.getCurrentSession();
@@ -369,6 +386,7 @@ export class InputDecoder {
       this._openPickerCallback?.();
       return this.report('OPEN_TASK_PICKER', key);
     }
+    if (Date.now() - this._tookOverAt < BAR_ANSWER_SETTLE_MS) return 'ANSWER_SETTLING';
     if (session.status === 'TRACKING') {
       // Shown before the pause, so the paused frame already carries it.
       this._renderer?.showAgainHint(session.sessionId, BAR_STOP_AGAIN_MS);
@@ -410,10 +428,12 @@ export class InputDecoder {
   /** The first notch opens it: right on the first entry, left on the last. */
   private openMenu(direction: 1 | -1, key: string): string {
     const session = this._engine.getCurrentSession();
+    const open = this._engine.getOpenSessions().map(s => s.taskId);
     const entries = barMenuEntries({
       session,
+      openTaskIds: open,
       previous: session?.interruption ? null : this._engine.getPreviousTask(),
-      recent: this._menuDeps.recentTasks?.(DECK_RECENT_READ) ?? []
+      recent: this._menuDeps.recentTasks?.(BAR_RECENT_READ + open.length) ?? []
     });
     // Nothing running and no task to offer: there is no menu to open.
     if (entries.length === 0) return 'NONE';

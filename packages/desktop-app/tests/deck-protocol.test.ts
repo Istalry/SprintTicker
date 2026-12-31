@@ -49,6 +49,13 @@ describe('Deck protocol', () => {
       expect(() => parseDeckRequest({ id: 'k1', action: 'start-recent', index })).toThrow(ArgumentException);
     });
 
+    it('ParseDeckRequest_SessionId_KeptAndHeldToAnIdsLength', () => {
+      expect(parseDeckRequest({ id: 'a', action: 'stop', sessionId: 's-1' })).toEqual({ id: 'a', action: 'stop', sessionId: 's-1' });
+      for (const sessionId of ['', 7, null, 'x'.repeat(DECK_MAX_ID_LENGTH + 1)]) {
+        expect(() => parseDeckRequest({ id: 'a', action: 'stop', sessionId })).toThrow(ArgumentException);
+      }
+    });
+
     it('ParseDeckRequest_UnknownFields_AreDropped', () => {
       expect(parseDeckRequest({ id: 'k1', action: 'pause', taskId: 'T-1', shell: 'rm -rf /' })).toEqual({ id: 'k1', action: 'pause' });
     });

@@ -9,6 +9,7 @@ import { ArgumentNullException, ActiveSessionDTO, ScreenIconDTO, TaskDTO } from 
 import {
   DECK_MAX_RECENT,
   DECK_PROTOCOL_VERSION,
+  DECK_SESSION_ACTIONS,
   DeckErrorCode,
   DeckIcon,
   DeckPrompt,
@@ -45,7 +46,7 @@ export interface DeckActionServiceDeps {
   engine: Pick<
     TimeTrackingEngine,
     | 'getCurrentSession' | 'subscribe' | 'pauseSession' | 'resumeSession' | 'stopSession' | 'discardSession'
-    | 'backFromInterruption' | 'getPreviousTask' | 'startTask' | 'getToPlaceSummary'
+    | 'backFromInterruption' | 'getPreviousTask' | 'startTask' | 'getToPlaceSummary' | 'getOpenSessions' | 'countOthersRunning'
   >;
   renderer: Pick<DisplayRenderer, 'getScreenIcon' | 'onScreenIconChanged' | 'renderTaskCompletionConfetti' | 'renderTaskLogged'>;
   priorityEngine: Pick<PriorityPreemptionEngine, 'getActiveLockEventName'>;
@@ -132,14 +133,16 @@ export class DeckActionService {
 
   /** What protocol 2 adds to the state: what the keys beyond the session's ends show. */
   private readProtocol2(session: ActiveSessionDTO | null): Required<Pick<
-    DeckState, 'toPlace' | 'previousTask' | 'recent' | 'standupRunning' | 'nothingTimingInHours'
+    DeckState, 'toPlace' | 'previousTask' | 'recent' | 'standupRunning' | 'nothingTimingInHours' | 'othersRunning'
   >> {
     const { engine, schedule } = this._deps;
     const open = session && session.status !== 'COMPLETED' ? session : null;
     const previous = open?.interruption ? null : engine.getPreviousTask();
-    // One more than shown: the task open now is never offered to start again.
-    const recent = (this._deps.recentTasks?.(DECK_MAX_RECENT + 1) ?? [])
-      .filter(task => task.id !== open?.taskId)
+    // An open task is never offered to start again: starting one that runs
+    // beside the main one would stop the main one.
+    const openTaskIds = new Set(engine.getOpenSessions().map(s => s.taskId));
+    const recent = (this._deps.recentTasks?.(DECK_MAX_RECENT + openTaskIds.size) ?? [])
+      .filter(task => !openTaskIds.has(task.id))
       .slice(0, DECK_MAX_RECENT)
       .map(DeckActionService.toDeckTask);
     return {
@@ -147,7 +150,8 @@ export class DeckActionService {
       previousTask: previous ? DeckActionService.toDeckTask(previous) : null,
       recent,
       standupRunning: schedule?.standupRunning() ?? null,
-      nothingTimingInHours: !open && (this._deps.isWorkingNow?.() ?? false)
+      nothingTimingInHours: !open && (this._deps.isWorkingNow?.() ?? false),
+      othersRunning: engine.countOthersRunning()
     };
   }
 
@@ -199,6 +203,9 @@ export class DeckActionService {
   private act(request: DeckRequest, protocol: number): void {
     const { engine } = this._deps;
     const session = engine.getCurrentSession();
+    if (request.sessionId && DECK_SESSION_ACTIONS.has(request.action) && request.sessionId !== session?.sessionId) {
+      throw new DeckRefusal('no-session', 'The task on the key is no longer the main one: nothing changed.');
+    }
     switch (request.action) {
       case 'pause':
         if (session?.status !== 'TRACKING') throw new DeckRefusal('no-session', 'Nothing is running to pause.');
@@ -384,6 +391,7 @@ export class DeckActionService {
     if (!session || session.status === 'COMPLETED') return null;
     const running = session.interruption;
     return {
+      sessionId: session.sessionId,
       taskId: session.taskId,
       taskKey: session.taskKey,
       taskTitle: session.taskTitle,

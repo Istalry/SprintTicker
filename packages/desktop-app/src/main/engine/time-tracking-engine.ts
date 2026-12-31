@@ -426,6 +426,17 @@ export class TimeTrackingEngine extends EventEmitter {
   }
 
   /**
+   * How many tasks are timed beside the one every surface shows: the bar's
+   * and the deck's "+1". Paused ones are not counted; one kept running
+   * through an interruption is.
+   */
+  public countOthersRunning(): number {
+    const shown = this._interruptions.getRunning()?.id ?? this._currentSession?.sessionId;
+    return this._sessionRepo.getOpenSessions()
+      .filter(session => session.status === 'TRACKING' && session.sessionId !== shown).length;
+  }
+
+  /**
    * Makes an open session the main one: the user's choice, kept across a
    * restart. It changes no time, and does not resume a paused one.
    *

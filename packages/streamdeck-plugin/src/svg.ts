@@ -206,6 +206,14 @@ function text(content: string, y: number, size: number, colour: string, weight =
   return `<text x="${KEY_SIZE / 2}" y="${y}" text-anchor="middle" font-family="${family}" font-size="${size}" font-weight="${weight}" fill="${colour}">${escapeXml(content)}</text>`;
 }
 
+/** The green of a task running, as the window's. */
+const BADGE_COLOUR = '#22C55E';
+
+/** "+1", top right under the band: beside the icon, which is centred and leaves 44 units there. */
+function badgeSvg(content: string): string {
+  return `<text x="${KEY_SIZE - 6}" y="34" text-anchor="end" font-family="${SANS}" font-size="22" font-weight="700" fill="${BADGE_COLOUR}">${escapeXml(content)}</text>`;
+}
+
 /**
  * The whole key image, drawn on {@link KEY_SIZE} units and sized `size`
  * pixels: the manifest's default images are declared at 72, while a key
@@ -220,6 +228,7 @@ export function renderFace(face: Face, size: number = KEY_SIZE): string {
     // The session: a band in its colour, the bar's icon, the task, the time.
     parts.push(`<rect x="0" y="0" width="${KEY_SIZE}" height="8" fill="${face.accent}"/>`);
     parts.push(face.pixels ? pixelsSvg(face.pixels, mid, 46, 56) : glyphSvg(face.glyph, mid, 46, 48, face.accent));
+    if (face.badge) parts.push(badgeSvg(face.badge));
     parts.push(text(title, 96, 20, '#FFFFFF'));
     parts.push(text(face.big, 130, 32, face.accent, 700, MONO));
   } else if (face.tone === 'ask') {

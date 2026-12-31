@@ -380,6 +380,7 @@ async function startApplication(): Promise<void> {
   // read at each draw, which every placement, keep and discard notifies.
   const counted = engine;
   renderer.setToPlaceSource(() => counted.getToPlaceSummary().count);
+  renderer.setOthersRunningSource(() => counted.countOthersRunning());
   inputDecoder.setWindowFocusCallback(() => {
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
@@ -800,7 +801,7 @@ async function startApplication(): Promise<void> {
       schedule
         ? {
             // Today's Stop: one click, Undo for 10 s; an interruption ends.
-            stop: () => { sessionEnding.complete(undefined, false); },
+            stop: sessionId => { sessionEnding.complete(undefined, false, sessionId); },
             chooseMode: mode => schedule.chooseMode(mode),
             getMode: () => priorityEngine.getUserMode(),
             endDay: () => { openWindowOn(window, 'end-day'); },

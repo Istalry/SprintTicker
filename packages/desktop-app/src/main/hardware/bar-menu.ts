@@ -23,6 +23,8 @@ export interface BarMenuEntry {
 /** What the menu is built from: the state, read where the deck reads it. */
 export interface BarMenuState {
   session: ActiveSessionDTO | null;
+  /** Every task open, the main one's included: starting one again would stop the main one. */
+  openTaskIds?: readonly string[];
   previous: TaskDTO | null;
   /** The picker's recent tasks, newest first, as the deck's Recent keys read them. */
   recent: TaskDTO[];
@@ -42,9 +44,9 @@ export interface BarMenuState {
  * forces it takes seconds, so the entry too often only flashed the taskbar.
  *
  * STOP is not here: it is Pause twice. The recent tasks are the deck's three,
- * with the open task and the previous one left out, so no task shows twice.
+ * with the open tasks and the previous one left out, so no task shows twice.
  */
-export function barMenuEntries({ session, previous, recent }: BarMenuState): BarMenuEntry[] {
+export function barMenuEntries({ session, openTaskIds = [], previous, recent }: BarMenuState): BarMenuEntry[] {
   const open = session && session.status !== 'COMPLETED' ? session : null;
   if (open?.interruption) {
     return [{ action: 'DISCARD', icon: 'discard', label: keyOf(open), detail: BarWord.DISCARD }];
@@ -56,7 +58,7 @@ export function barMenuEntries({ session, previous, recent }: BarMenuState): Bar
       { action: 'DISCARD', icon: 'discard', label: keyOf(open), detail: BarWord.DISCARD }
     );
   }
-  const shown = new Set<string>(open ? [open.taskId] : []);
+  const shown = new Set<string>(open ? [open.taskId, ...openTaskIds] : openTaskIds);
   if (previous && !shown.has(previous.id)) {
     entries.push({ action: 'PREVIOUS', icon: 'previous', label: previous.key || previous.title, detail: BarWord.PREVIOUS, task: previous });
     shown.add(previous.id);

@@ -1,4 +1,4 @@
-import { DECK_WORDS } from './deck-protocol';
+import { DECK_WORDS, othersRunningLabel } from './deck-protocol';
 import { DISPLAY_CONSTANTS } from './render-constants';
 import type { InterruptionSource } from './interruption';
 
@@ -313,7 +313,7 @@ export function barToPlaceLabel(count: number): string {
 }
 
 /** The deck's words; they live in `deck-protocol.ts`, the one file the plugin may import. */
-export { DECK_WORDS };
+export { DECK_WORDS, othersRunningLabel };
 
 function wholeCount(count: number): number {
   return Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;

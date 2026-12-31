@@ -8,6 +8,7 @@ import {
   barWordField,
   DECK_WORDS,
   keepOffLabel,
+  othersRunningLabel,
   StateWord,
   toPlaceLabel,
   Verb
@@ -52,6 +53,12 @@ describe('words', () => {
     ])('BarToPlaceLabel_%s_Reads%s', (count, expected) => {
       expect(barToPlaceLabel(count)).toBe(expected);
     });
+  });
+
+  it.each([
+    [1, '+1'], [9, '+9'], [12, '+12'], [500, '+99'], [0, ''], [-1, ''], [Number.NaN, '']
+  ])('OthersRunningLabel_%s_Reads"%s"', (count, expected) => {
+    expect(othersRunningLabel(count)).toBe(expected);
   });
 
   describe('one word per meaning', () => {

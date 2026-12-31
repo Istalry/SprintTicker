@@ -137,6 +137,17 @@ describe('faceFor', () => {
     expect(faceFor('session', online(named)).title).toBe('Call');
   });
 
+  it('FaceFor_SessionWhileOthersRun_SaysHowMany_InAnyState', () => {
+    const badge = (state: Partial<DeckState>) => faceFor('session', online(stateMessage(state))).badge;
+    expect(badge({ session: MG12, othersRunning: 1 })).toBe('+1');
+    expect(badge({ session: session({ status: 'paused' }), othersRunning: 2 })).toBe('+2');
+    // A task kept running through an interruption.
+    expect(badge({ session: INTERRUPTION, othersRunning: 1 })).toBe('+1');
+    expect(badge({ session: MG12, othersRunning: 0 })).toBeUndefined();
+    // An app older than several tasks at once says nothing about others.
+    expect(badge({ session: MG12 })).toBeUndefined();
+  });
+
   it('FaceFor_SessionWithTheBarsIcon_DrawsItsPixels', () => {
     const pixels = [['#FF0000', null]];
     const face = faceFor('session', online(stateMessage({ session: session(), icon: { pixels, label: 'meeting' } })));

@@ -249,6 +249,9 @@ and Stream Deck show, and the others are listed under it, under
 - **Make main** puts a task in the big card. Nothing stops.
 - When the main task ends, one still running takes its place.
 - Five tasks show, the main one counted; **Show 2 more** lists the rest.
+- The bar, the Stream Deck's Session key and the tray show the main task and
+  **+1** for each other task running; paused ones are not counted. Their
+  buttons act on the main task only.
 - A task just stopped somewhere else says **OP-17 was already stopped. No
   other task changed.**
 
@@ -1388,7 +1391,9 @@ when nothing runs), **Previous task:
 PF-31**, **Pause** or **Resume**, **Stop** (as Today's, with Undo),
 **Interrupt** -- **Another interruption** during one, when Stop reads **Stop, back to MG-12** -- **Lunch**
 and **Away** (ticked while on; click again to go back to work), **End my
-day…**, **Mini timer**, **Start with Windows** and **Quit**. Quit clears the
+day…**, **Mini timer**, **Start with Windows** and **Quit**. With several tasks
+open, Pause and Stop name the main one, **Stop MG-12**, and act on it only;
+hovering the icon says how many others run. Quit clears the
 bar and lets go of the Stream Deck.
 
 🚀 **Start with Windows** starts SprintTicker when you sign in, in the tray,
@@ -1467,13 +1472,17 @@ three seconds, the stopwatch's hand sweeping back to twelve. Marking a task done
 or discarding a session is in the wheel's menu, the app or the Stream Deck;
 DONE from anywhere shows **DONE!**.
 
-Three more things the session screen can say:
+Four more things the session screen can say:
 
 - **3 TO PLACE**, in amber on row 1, while interruptions wait for you to
   place them in the app -- on a task's screen, running or paused. The time
   moves up beside the key, and the key is the one shortened. Not during an
   interruption or the stand-up, and **AGAIN=STOP** still takes row 1 for its
   four seconds.
+- **+1**, in green at the right of row 1: one other task runs beside this
+  one. Pause and stop act on the task shown; when it ends, the next takes its
+  place. A press in the moment it changes does nothing. An interruption
+  pauses them all.
 - **MG-12 > RIN**: the task was given to someone else on Jira or
   OpenProject while you were on it -- the key and their first name.
 - **NO TASK**, beside an empty chair on amber, when the app's
@@ -1583,7 +1592,7 @@ onto any key, as many times as you like:
 
 | Action | The key shows | A press |
 | :--- | :--- | :--- |
-| **Session** | the task, its time and the bar's icon, moving as it does on the bar -- a notification's own icon while its banner holds the bar -- under a band: green while tracking, amber while paused, during an interruption (its time) and for a task that is no longer yours (**NOT YOURS**). With nothing running, START -- amber **NOT TIMING** in your working hours | pauses or resumes -- an interruption too; with nothing running, opens the task picker. **Held** half a second, it opens the task picker; not during an interruption: end it first |
+| **Session** | the task, its time and the bar's icon, moving as it does on the bar -- a notification's own icon while its banner holds the bar -- under a band: green while tracking, amber while paused, during an interruption (its time) and for a task that is no longer yours (**NOT YOURS**). **+1** beside the icon counts the other tasks running. With nothing running, START -- amber **NOT TIMING** in your working hours | pauses or resumes -- an interruption too; with nothing running, opens the task picker. **Held** half a second, it opens the task picker; not during an interruption: end it first |
 | **Interrupt** | INTERRUPT -- ANOTHER during an interruption -- and "3 to place" while interruptions wait for you in the app | starts a timer at once, whatever runs -- see [Interrupt](#-interrupt-a-timer-at-once) |
 | **Previous task** | PREV and the task's key | goes back to the task you timed before this one. Blank during an interruption: A goes back |
 | **Answer A** | says yes, in green: DONE, BACK to the task during an interruption, JOIN the stand-up, END STAND-UP, RESUME, START LUNCH, DONE ANYWAY, and END MY DAY | does that. DONE takes two presses |

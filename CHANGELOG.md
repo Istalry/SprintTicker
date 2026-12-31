@@ -16,6 +16,11 @@
   `--task MG-12` makes `stop`, `done`, `pause` and `resume` act on that task
   only. With several open and none named, nothing changes and they are
   listed. A day and a week give both totals.
+- **The bar, the Stream Deck and the tray count the other tasks.** They show
+  the main task and **+1** for each other one running. The tray's Pause and
+  Stop name the task they act on. When the main task ends, the next is
+  shown, and a press in that moment does nothing. The Stream Deck plugin is
+  0.7.0 for this; 0.6.6 keeps working, without the +1.
 - **Work time, and time on tasks.** When tasks ran together, Today, History
   and End my day show both totals and say why they differ. The calendar and
   the day's strip draw such entries side by side, with no overlap warning.
@@ -35,6 +40,8 @@
 
 ### Fixed
 
+- **LOGGED and DONE! play to the end** when another task takes the place of
+  the one that ended.
 - **The stand-up during an interruption brings your task back.** With one
   task open, joining the stand-up from an interruption used to start a new
   task named after the interruption when the stand-up ended.

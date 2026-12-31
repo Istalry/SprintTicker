@@ -19,7 +19,7 @@ import { DEVICE_APPLICATION_NAME } from '../../shared/device-constants';
 import { isAdHocTaskId } from '../db/id-generator';
 import { measureText } from '../../shared/proportional-text';
 import { ROW0_FONT, ROW1_FONT, TIMER_FONT } from '../../shared/fonts/pixel-font';
-import { BarWord, barToPlaceLabel } from '../../shared/words';
+import { BarWord, barToPlaceLabel, othersRunningLabel } from '../../shared/words';
 import { sanitizeAsciiText } from '../../shared/text-sanitizer';
 import {
   ACTIVE_TRACKER_EVENT, BAR_MENU_EVENT, NOTHING_TIMING_EVENT, RESUME_PROMPT_EVENT, STANDUP_PROMPT_EVENT
@@ -29,6 +29,10 @@ import {
 const CONFIRM_COLOR = '#EF4444';
 /** Waiting on the user: amber, as the window's token (CLAUDE.md §6). */
 const WAITING_COLOR = '#F59E0B';
+/** The green of a task running, as the status LED's: "+1", on a paused task's screen too. */
+const RUNNING_COLOR = '#10B981';
+/** Blank columns kept between row 1's text and "+1". */
+const OTHERS_GAP_PX = 2;
 /** Between the key and the time when both share row 0. */
 const ROW0_TIME_GAP_PX = 2;
 const CONFIRM_HINT_COLOR = '#E5E7EB';
@@ -536,6 +540,10 @@ export class DisplayRenderer {
   private screenChangedAt = 0;
   /** How many interruptions wait to be placed; none, until main says where to read it. */
   private toPlaceCount: () => number = () => 0;
+  /** How many tasks run beside the main one; none, until main says where to read it. */
+  private othersRunning: () => number = () => 0;
+  /** The task that ran when the one-shot scene began: its next tick is no reason to end it. */
+  private runningUnderScene: string | null = null;
   /** AGAIN=STOP in place of the time, for the session it was shown for, until it lapses. */
   private againHint: { sessionId: string; timer: ReturnType<typeof setTimeout> } | null = null;
 
@@ -547,6 +555,15 @@ export class DisplayRenderer {
    */
   public setToPlaceSource(count: () => number): void {
     this.toPlaceCount = count;
+  }
+
+  /**
+   * Where the session screen reads how many tasks run beside the main one
+   * (`engine.countOthersRunning`), for its "+1". Read at each draw, as the
+   * count above: another task starting, pausing or ending notifies too.
+   */
+  public setOthersRunningSource(count: () => number): void {
+    this.othersRunning = count;
   }
 
   /**
@@ -752,7 +769,7 @@ export class DisplayRenderer {
    * 26px: "KEY: title" came out as "SPR-..." and even the key alone did not
    * fit. Side by side they also follow the wheel, which turns left and right.
    */
-  private paintPausedRows(taskText: string, timerText: string, color: string, toPlace = 0): void {
+  private paintPausedRows(taskText: string, timerText: string, color: string, toPlace: number, row1Width: number): void {
     const layout = DISPLAY_CONSTANTS.LAYOUT_OFFSETS;
 
     // ❚❚ and the key on row 0, cut by fitToWidth to what the mark leaves; the
@@ -766,18 +783,33 @@ export class DisplayRenderer {
       this.canvas.drawTextClipped(
         taskText, layout.TEXT_X + PAUSED_MARK_WIDTH, layout.ROW0_Y, color, layout.TEXT_FIELD_WIDTH - PAUSED_MARK_WIDTH
       );
-      this.canvas.drawSmallText(BarWord.AGAIN_STOP, layout.TEXT_X, layout.ROW1_Y, color, layout.TEXT_FIELD_WIDTH);
+      this.canvas.drawSmallText(BarWord.AGAIN_STOP, layout.TEXT_X, layout.ROW1_Y, color, row1Width);
       return;
     }
     if (toPlace > 0) {
       this.paintKeyAndTime(taskText, timerText, layout.TEXT_X + PAUSED_MARK_WIDTH, color);
-      this.canvas.drawSmallText(barToPlaceLabel(toPlace), layout.TEXT_X, layout.ROW1_Y, WAITING_COLOR, layout.TEXT_FIELD_WIDTH);
+      this.canvas.drawSmallText(barToPlaceLabel(toPlace), layout.TEXT_X, layout.ROW1_Y, WAITING_COLOR, row1Width);
       return;
     }
     this.canvas.drawTextClipped(
       taskText, layout.TEXT_X + PAUSED_MARK_WIDTH, layout.ROW0_Y, color, layout.TEXT_FIELD_WIDTH - PAUSED_MARK_WIDTH
     );
-    this.canvas.drawTextClipped(timerText, layout.TEXT_X, layout.ROW1_Y, color, layout.TEXT_FIELD_WIDTH, TIMER_FONT);
+    this.canvas.drawTextClipped(timerText, layout.TEXT_X, layout.ROW1_Y, color, row1Width, TIMER_FONT);
+  }
+
+  /**
+   * "+1" at the right end of row 1 when other tasks run, whatever that row
+   * says, and answers the width left for it. The time is the wider for a
+   * long session, so both are measured: 123:45 and +9 fit side by side.
+   */
+  private paintOthersRunning(): number {
+    const layout = DISPLAY_CONSTANTS.LAYOUT_OFFSETS;
+    const label = othersRunningLabel(this.othersRunning());
+    if (!label) return layout.TEXT_FIELD_WIDTH;
+    const width = measureText(label, ROW1_FONT);
+    const left = layout.TEXT_FIELD_WIDTH - width;
+    this.canvas.drawSmallText(label, layout.TEXT_X + left, layout.ROW1_Y, RUNNING_COLOR, width);
+    return left - OTHERS_GAP_PX;
   }
 
   /**
@@ -1125,11 +1157,14 @@ export class DisplayRenderer {
    *  - When PAUSED: text and LED turn amber (#F59E0B) and ❚❚ stands before
    *    the key; for a few seconds after the bar's Pause, row 1 says
    *    AGAIN=STOP instead of the time.
+   *  - "+1", in green at the end of row 1, while another task runs.
    */
   public renderActiveSession(session: ActiveSessionDTO | null): DisplayPayload {
     this.lastSessionCache = session;
 
-    if (session && session.status === 'TRACKING' && this.isCelebrating) {
+    // Not the next task taking over from the one stopped: it was drawn before
+    // the scene, and its tick a second later cut LOGGED short.
+    if (session && session.status === 'TRACKING' && this.isCelebrating && session.sessionId !== this.runningUnderScene) {
       this.isCelebrating = false;
       this.clearCelebrationTimer();
       // Another task starting ends the scene early; it ends on the holder's
@@ -1286,28 +1321,29 @@ export class DisplayRenderer {
       this.frameIcon = ANIMATED_ICONS[icon] ?? null;
       this.frameScreenIcon = { pixels: getBitmapById(icon), label: titleText, ...(this.frameIcon ? { animation: this.frameIcon } : {}) };
 
+      const row1Width = session ? this.paintOthersRunning() : DISPLAY_CONSTANTS.LAYOUT_OFFSETS.TEXT_FIELD_WIDTH;
       if (isPaused) {
-        this.paintPausedRows(titleText, timerText, row0Color, toPlace);
+        this.paintPausedRows(titleText, timerText, row0Color, toPlace, row1Width);
       } else if (toPlace > 0 && !this.showsAgainHint(session)) {
         const layout = DISPLAY_CONSTANTS.LAYOUT_OFFSETS;
         // The key alone beside the time, as paused -- but an ad-hoc task by
         // its name, never the shared key, and a task given away as itself.
         const keyText = adHoc || handedTo ? titleText : session!.taskKey || titleText;
         this.paintKeyAndTime(keyText, timerText, layout.TEXT_X, row0Color);
-        this.canvas.drawSmallText(barToPlaceLabel(toPlace), layout.TEXT_X, layout.ROW1_Y, WAITING_COLOR, layout.TEXT_FIELD_WIDTH);
+        this.canvas.drawSmallText(barToPlaceLabel(toPlace), layout.TEXT_X, layout.ROW1_Y, WAITING_COLOR, row1Width);
       } else {
         const layout = DISPLAY_CONSTANTS.LAYOUT_OFFSETS;
         this.canvas.drawTextClipped(titleText, layout.TEXT_X, layout.ROW0_Y, row0Color, layout.TEXT_FIELD_WIDTH);
         if (session && this.showsAgainHint(session)) {
           // A Pause's AGAIN=STOP on a frame still drawn as running.
-          this.canvas.drawSmallText(BarWord.AGAIN_STOP, layout.TEXT_X, layout.ROW1_Y, row1Color, layout.TEXT_FIELD_WIDTH);
+          this.canvas.drawSmallText(BarWord.AGAIN_STOP, layout.TEXT_X, layout.ROW1_Y, row1Color, row1Width);
         } else if (session) {
           // Large, because it is the one thing read from across the room.
           // Still HH:MM: the seconds are the stopwatch's hand, animated by the
           // device, so the frame changes once a minute rather than every
           // second (two HTTP requests and a flash write each).
           this.canvas.drawTextClipped(
-            timerText, layout.TEXT_X, layout.ROW1_Y, row1Color, layout.TEXT_FIELD_WIDTH, TIMER_FONT
+            timerText, layout.TEXT_X, layout.ROW1_Y, row1Color, row1Width, TIMER_FONT
           );
         } else {
           this.canvas.drawSmallText(timerText, layout.TEXT_X, layout.ROW1_Y, row1Color, layout.TEXT_FIELD_WIDTH);
@@ -1619,12 +1655,14 @@ export class DisplayRenderer {
    * A session update that arrives meanwhile is held rather than drawn over the
    * scene, except a task starting, which ends it (see `renderActiveSession`):
    * every scene now follows the end of a session, so a running one is a new
-   * task. (GO!, the scene a start played, went with P14b's picker.)
+   * task -- or, with several timed at once, the one that ran beside it, which
+   * waits for the scene's end. (GO!, the scene a start played, went with P14b's picker.)
    */
   private playOneShotScene(
     scene: string, durationSeconds: number, ledColorHex: string, ledMode: LedAnimationMode
   ): DisplayPayload {
     this.isCelebrating = true;
+    this.runningUnderScene = this.lastSessionCache?.status === 'TRACKING' ? this.lastSessionCache.sessionId : null;
     this.clearCelebrationTimer();
     this.ledMode = ledMode;
 

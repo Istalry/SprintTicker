@@ -1,5 +1,5 @@
 import type { DeckAction, DeckPrompt, DeckSession, DeckState, DeckStateMessage, DeckTask } from '../../desktop-app/src/shared/deck-protocol';
-import { DECK_WORDS, deckElapsedSeconds, deckIconPixels, isPlayableMotion } from '../../desktop-app/src/shared/deck-protocol';
+import { DECK_WORDS, deckElapsedSeconds, deckIconPixels, isPlayableMotion, othersRunningLabel } from '../../desktop-app/src/shared/deck-protocol';
 import { AnswerKind, KeyKind, Meaning, RecentKind, isAnswerKind, isRecentKind, recentIndex } from './key-kinds';
 
 /**
@@ -52,6 +52,8 @@ export interface Face {
   hint?: string;
   /** A time in large digits under the title; a key with one is laid out as the session. */
   big?: string;
+  /** "+1" in the corner of a key with a time: how many other tasks run. */
+  badge?: string;
   /** The glyph's colour, the fill of an `ask`, the time's and the session's band. */
   accent: string;
   glyph: Glyph;
@@ -247,11 +249,14 @@ export function faceFor(key: KeyKind, ctx: KeyContext): Face {
       }
       const tracking = session.status === 'tracking';
       const notYours = session.finishNeedsConfirmation && !interruption;
+      // None from an app older than several tasks at once.
+      const others = othersRunningLabel(state.othersRunning ?? 0);
       return {
         // The bolt and the time (S29): the glyph is the bolt, so the title
         // is the name the user gave it, and nothing until they do.
         title: interruption ? (interruption.name ?? '') : notYours ? DECK_WORDS.NOT_YOURS : session.taskKey,
         big: formatDuration(deckElapsedSeconds(ctx.message, ctx.now)),
+        ...(others ? { badge: others } : {}),
         accent: interruption || notYours || !tracking ? ACCENTS.amber : ACCENTS.green,
         glyph: interruption ? 'zap' : tracking ? 'play' : 'pause',
         // The bar's icon as the bar plays it, its pose read off the clock.

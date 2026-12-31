@@ -55,7 +55,9 @@ export type EventName =
   /** The stand-up's prompt, OK on it -- the timer switches to the stand-up -- and its STOP, which brings the task before it back. */
   | 'standupPrompt' | 'joinStandup' | 'standupEnds'
   /** The "nothing timing" reminder asked, in Work with nothing running (P14e), and answered on the bar. */
-  | 'nothingTiming' | 'answerNothingTiming';
+  | 'nothingTiming' | 'answerNothingTiming'
+  /** Another task timed beside the main one, starting and ending; and the main one stopped, the next taking its place. */
+  | 'otherStarts' | 'otherStops' | 'nextTakesOver';
 
 /** Lets real file reads land: the animation player and icon animator load `.anim` files from disk. */
 export async function realTurns(count = 8): Promise<void> {
@@ -94,6 +96,8 @@ export class Desk {
   private menuConfirm = false;
   /** The "nothing timing" reminder is asked, as ReminderService holds it. */
   private nothingAsked = false;
+  /** How many tasks run beside the main one. */
+  private others = 0;
   /** The session the stand-up switched away from, to restart when it ends. */
   private beforeStandup: ActiveSessionDTO | null = null;
   /** Until when the bar is rebooting, and no `barBack` brings it back. */
@@ -128,6 +132,7 @@ export class Desk {
     // The user's configuration: idle shows the firmware clock, which is the
     // one path that closes the device's screen on purpose.
     this.renderer.setShowIdleClockFallback(true);
+    this.renderer.setOthersRunningSource(() => (this.session ? this.others : 0));
     // As InputDecoder does: an open menu is drawn again whenever the
     // display frees.
     this.priority.addBackgroundScreen([BAR_MENU_EVENT], () => {
@@ -240,9 +245,27 @@ export class Desk {
         this.closeMenu();
         this.renderer.renderActiveSession(null);
         return;
+      case 'otherStarts':
+      case 'otherStops':
+        // Only beside a main task; each notifies, and the session is drawn.
+        if (!this.session || (event === 'otherStops' && this.others === 0)) return;
+        this.others += event === 'otherStarts' ? 1 : -1;
+        this.renderer.renderActiveSession(this.session);
+        return;
+      case 'nextTakesOver':
+        // The main task's Stop with another running: the next is drawn in its
+        // place, never the idle clock, and LOGGED plays over it.
+        if (!this.session || this.session.interruption || this.others === 0) return;
+        this.others--;
+        this.session = this.newSession();
+        this.closeMenu();
+        this.renderer.renderActiveSession(this.session);
+        this.renderer.renderTaskLogged();
+        return;
       case 'stop':
       case 'finish':
         if (!this.session) return;
+        this.others = 0;
         this.session = null;
         // The decoder's subscriber closes a menu about the session ended.
         this.closeMenu();

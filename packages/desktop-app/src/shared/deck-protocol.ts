@@ -100,6 +100,19 @@ export const DECK_WORDS = {
   CONFIRM: 'CONFIRM'
 } as const;
 
+/** Largest count of other tasks written: more reads as this many. */
+const MAX_OTHERS_SHOWN = 99;
+
+/**
+ * "+1": how many tasks run beside the one shown, on the bar and on the
+ * Session key alike; empty when none does. Here for the plugin, like
+ * {@link DECK_WORDS}.
+ */
+export function othersRunningLabel(count: number): string {
+  if (!Number.isFinite(count) || count < 1) return '';
+  return `+${Math.min(Math.floor(count), MAX_OTHERS_SHOWN)}`;
+}
+
 /**
  * What the last key answers, when something is waiting for an answer:
  * - `standup`: the stand-up's prompt; yes joins it.
@@ -134,6 +147,11 @@ export interface DeckInterruption {
 
 /** The session as the keys show it. */
 export interface DeckSession {
+  /**
+   * Which session this is, for a press to name it ({@link DeckRequest.sessionId}).
+   * Absent from protocol 1, and from an app older than several tasks at once.
+   */
+  sessionId?: string;
   taskId: string;
   taskKey: string;
   taskTitle: string;
@@ -205,6 +223,11 @@ export interface DeckState {
   standupRunning?: { returnsToKey: string | null } | null;
   /** Nothing is timing in working hours: Session turns amber (D4). */
   nothingTimingInHours?: boolean;
+  /**
+   * How many tasks run beside the session shown, the main one. Added without
+   * raising the protocol: plugin 0.6 ignores it, and an older app sends none.
+   */
+  othersRunning?: number;
 }
 
 export const DECK_ACTIONS = [
@@ -241,6 +264,11 @@ export const DECK_ACTIONS = [
 
 export type DeckAction = (typeof DECK_ACTIONS)[number];
 
+/** The actions about the session a key shows: their request names it ({@link DeckRequest.sessionId}). */
+export const DECK_SESSION_ACTIONS: ReadonlySet<DeckAction> = new Set<DeckAction>([
+  'pause', 'resume', 'stop', 'finish', 'discard', 'back'
+]);
+
 export interface DeckRequest {
   id: string;
   action: DeckAction;
@@ -248,6 +276,12 @@ export interface DeckRequest {
   confirmed?: boolean;
   /** For `start-recent`: which recent task, from 1 to {@link DECK_MAX_RECENT}. */
   index?: number;
+  /**
+   * The session the key showed when it was pressed. When another one is the
+   * main one by the time the press arrives, the app changes nothing. Plugin
+   * 0.6 names none, and its presses are about whichever is the main one.
+   */
+  sessionId?: string;
 }
 
 export type DeckErrorCode =
@@ -310,7 +344,11 @@ export function parseDeckRequest(raw: unknown): DeckRequest {
   if (r.confirmed !== undefined && typeof r.confirmed !== 'boolean') {
     throw new ArgumentException('`confirmed` is true or false.', 'confirmed');
   }
+  if (r.sessionId !== undefined && !isShortId(r.sessionId)) {
+    throw new ArgumentException(`\`sessionId\` is 1 to ${DECK_MAX_ID_LENGTH} characters.`, 'sessionId');
+  }
   const request: DeckRequest = { id: r.id, action };
+  if (r.sessionId !== undefined) request.sessionId = r.sessionId;
   if (r.confirmed === true) request.confirmed = true;
   if (action === 'start-recent') {
     if (typeof r.index !== 'number' || !Number.isInteger(r.index) || r.index < 1 || r.index > DECK_MAX_RECENT) {

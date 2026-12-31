@@ -1,4 +1,4 @@
-import type { DeckRequest } from '../../desktop-app/src/shared/deck-protocol';
+import { DECK_SESSION_ACTIONS, DeckRequest } from '../../desktop-app/src/shared/deck-protocol';
 import type { DeckAnswer } from './app-link';
 import { KeyContext, LinkStatus, faceFor, hasLongPress, planPress, playsOnPress, playsOnQuestion, resolveKind, tickPeriodMs, ticksWithTheClock } from './faces';
 import { KeyKind, Meaning, isAnswerKind } from './key-kinds';
@@ -99,6 +99,8 @@ export class DeckController {
   private _tickerPeriod: number | null = null;
   private _lastTaskId: string | null = null;
   private _lastPrompt: string | null = null;
+  /** When another task, open already, took the place of the one the keys showed. */
+  private _tookOverAt = Number.NEGATIVE_INFINITY;
 
   constructor(link: LinkLike, options: DeckControllerOptions = {}) {
     if (!link) throw new Error('A deck controller needs a link to the app.');
@@ -189,13 +191,23 @@ export class DeckController {
       this.arm(key);
       return;
     }
+    // The main task's end brings up the next one by itself: a press this soon
+    // after was aimed at the one before, as with an answer key.
+    const onSession = DECK_SESSION_ACTIONS.has(plan.action);
+    if (onSession && this._now().getTime() - this._tookOverAt < ANSWER_SETTLE_MS) {
+      this._log(`[SprintTicker] ${plan.action} pressed as another task took over: ignored.`);
+      await key.handle.showAlert();
+      return;
+    }
+    const sessionId = onSession ? this._link.message?.state.session?.sessionId : undefined;
     this.clearArm(key);
     if (playsOnPress(plan.action)) this.play(key);
     else this.draw(id);
     const answer = await this._link.request({
       action: plan.action,
       ...(plan.confirmed ? { confirmed: true } : {}),
-      ...(plan.index !== undefined ? { index: plan.index } : {})
+      ...(plan.index !== undefined ? { index: plan.index } : {}),
+      ...(sessionId ? { sessionId } : {})
     });
     if (answer?.type === 'result' && !answer.ok) {
       // The app asks where the plugin did not: an app answering a press
@@ -216,8 +228,11 @@ export class DeckController {
   private onAppChanged(): void {
     // A question is about the session it was asked of: another task, or
     // none, takes it back.
-    const taskId = this._link.message?.state.session?.taskId ?? null;
+    const session = this._link.message?.state.session ?? null;
+    const taskId = session?.taskId ?? null;
     if (taskId !== this._lastTaskId) {
+      // One with time on it was open already; one just started is meant.
+      if (this._lastTaskId !== null && session && session.elapsedSeconds > 0) this._tookOverAt = this._now().getTime();
       for (const key of this._keys.values()) this.clearArm(key);
       this._lastTaskId = taskId;
     }

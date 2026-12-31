@@ -33,6 +33,18 @@ describe('fitLine', () => {
 });
 
 describe('renderFace', () => {
+  it('RenderFace_SessionWithABadge_InTheCorner_BesideTheIconAndNotOverTheTime', () => {
+    const svg = renderFace(face({ title: 'SPR-1234567890', big: '123:45:07', badge: '+9' }));
+    expect(texts(svg)).toEqual(['+9', 'SPR-1234567…', '123:45:07']);
+    const [, x, y] = /<text x="(\d+)" y="(\d+)" text-anchor="end"/.exec(svg)!;
+    expect(Number(x)).toBeLessThan(KEY_SIZE);
+    // Its baseline above the title's line, and under the band's 8 units.
+    expect(Number(y)).toBeGreaterThan(8 + 22);
+    expect(Number(y)).toBeLessThan(96 - 20);
+    // One task: the key as it was.
+    expect(texts(renderFace(face({ big: '10:00' })))).toEqual(['DONE', '10:00']);
+  });
+
   it('RenderFace_Default_IsAnSvgOfTheKeySize', () => {
     const svg = renderFace(face());
     expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="144" height="144" viewBox="0 0 144 144">.*<\/svg>$/);

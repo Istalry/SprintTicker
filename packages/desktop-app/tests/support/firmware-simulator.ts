@@ -154,6 +154,8 @@ export class FirmwareSimulator {
   private restoreFetch: (() => void) | null = null;
   /** The signature's format of each `.anim` stored, by file name; null for neither. */
   private readonly animFormats = new Map<string, number | null>();
+  /** The last PNG stored under each name, for reading what an image shows. */
+  private readonly images = new Map<string, Uint8Array>();
 
   constructor(options: FirmwareSimulatorOptions) {
     this.settleMs = options.settleMs;
@@ -191,6 +193,12 @@ export class FirmwareSimulator {
 
   public shown(): string[] {
     return [...this.elements.keys()].sort();
+  }
+
+  /** The PNG an image element shows, as uploaded, or null when it is not on the panel. */
+  public imageOf(id: string): Uint8Array | null {
+    const path = this.elements.get(id)?.path;
+    return path ? this.images.get(path) ?? null : null;
   }
 
   /** On the panel, put to rest or not; see {@link isShowing}. */
@@ -310,6 +318,7 @@ export class FirmwareSimulator {
         const body = init?.body;
         this.animFormats.set(file, body instanceof Uint8Array ? animFormatOf(body) : null);
       }
+      if (file.toLowerCase().endsWith('.png') && init?.body instanceof Uint8Array) this.images.set(file, init.body);
       return this.answer(200);
     }
     if (url.pathname === '/api/display/draw') {

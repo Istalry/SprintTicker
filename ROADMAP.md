@@ -1228,7 +1228,8 @@ Ordered; each says what has to be true first.
   4. An interruption can run alongside the other tasks instead of pausing
      them. The engine's rules: **done**. The question in the windows: planned.
   5. The `sprintticker` command and its MCP server: **built**.
-  6. The bar and the Stream Deck: planned.
+  6. The bar, the Stream Deck and the tray: **built**, on the simulated bar
+     only. Not tried on a real bar or deck.
 
   **Before a release:** `pnpm db:check-migration` on the user's data, since
   2.1.0 cannot open the database afterwards, and `pnpm docs:images` for the

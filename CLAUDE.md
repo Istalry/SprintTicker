@@ -1092,6 +1092,16 @@ changing it:
   - **A paused main task is told nothing each second**, so nothing redraws
     the bar. The windows' other rows move on the engine's `othersTick`; never
     answer that event with a render.
+  - **"+1" counts the other tasks *running*** (`countOthersRunning`), and is
+    read when a frame is drawn: never render because it changed on
+    `othersTick`.
+  - **A press names the session it was aimed at** -- the tray's by the id its
+    menu was built with, the deck's by `sessionId` -- and a press within
+    0.7 s of an open task taking over by itself is ignored, or a second Stop
+    ends the next task. A task already open is never offered in Recent or
+    Previous: starting it plainly stops the main one.
+  - **The next main task ticks under LOGGED and DONE!**; a tick must not end
+    the scene (`runningUnderScene`).
   - **Two totals only where tasks ran together on purpose** (`ranTogether`):
     an overlap by mistake keeps one figure and its warning. The words are
     `twoTotals` in `shared/words.ts`, for every screen.

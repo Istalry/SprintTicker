@@ -383,6 +383,17 @@ act on the main one only. The rules:
   shown moves. With the main task paused and others running, the engine emits
   `othersTick` instead, which reaches the windows and never the bar: its
   frame has not changed, and a redraw there is two requests.
+- **The bar, the deck and the tray show the main task, and count the
+  others.** "+N" (`othersRunningLabel`) is the number of other tasks running,
+  paused ones left out (`engine.countOthersRunning`). The renderer reads it
+  when it draws, right of row 1 (`paintOthersRunning`), so it adds no redraw.
+  None of the three can stop or choose another task.
+- **A press acts on the task that was shown.** A tray item keeps the id of
+  the session its menu was built for, and a deck request carries it. For
+  0.7 s after an open task takes over by itself, the bar's Pause and the
+  deck's session keys do nothing.
+- **LOGGED and DONE! play to their end over the next main task**, whose tick
+  used to replace them within a second (`runningUnderScene`).
 - **An action names its session.** A button pressed in one window after the
   task ended in another answers `success: false` and changes nothing, never
   the task that took its place. The renderer (`useOpenTasks`) also ignores
@@ -918,7 +929,7 @@ long press: a hold arrives as a press released late, so nothing depends on
 one. The bar's own task picker and the paused menu went with this layout;
 the old `hardware_bindings` setting is no longer read. **The menu** (P14c) is `barMenuEntries` (`hardware/bar-menu.ts`), a pure
 list built from the session, `engine.getPreviousTask()` and the deck's
-recent tasks (`setMenuDeps`): DONE, DISCARD, the previous task, up to three
+recent tasks (`setMenuDeps`), without the tasks already open: DONE, DISCARD, the previous task, up to three
 recent ones while a session is open; DISCARD alone during an
 interruption; the tasks with nothing running, and no menu at all when there
 is none to offer. The
@@ -1659,7 +1670,7 @@ It imports only from `desktop-app/src/shared/`, which is where the fonts and
 
 ## 8. Testing
 
-Vitest, 4355 tests across 219 files, in two projects: `main` in Node for
+Vitest, 4373 tests across 220 files, in two projects: `main` in Node for
 `src/main` and `src/shared`, and `renderer` in jsdom for React smoke tests
 (`tests/renderer/`). The renderer's tests mount every view against a mock
 bridge typed as the whole `IElectronAPI`, so bridge drift fails the typecheck.
@@ -1675,7 +1686,7 @@ one page cannot fail the way production failed.
 
 The animation studio has its own suite, 117 tests across 6 files, run by
 `pnpm test` after the app's and on its own by `pnpm test:studio`. So has the
-Stream Deck plugin, 320 tests across 8 files (`pnpm test:deck`), which also
+Stream Deck plugin, 327 tests across 8 files (`pnpm test:deck`), which also
 runs its link against the app's real `DeckServer` over loopback; and the AI
 agents' client, 24 tests in 1 file (`pnpm test:agent`), against the app's
 real local server and agent routes.

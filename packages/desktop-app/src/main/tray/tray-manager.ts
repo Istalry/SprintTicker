@@ -6,10 +6,14 @@ import { MiniWindowController } from '../windows/mini-window-manager';
 import { openTaskPickerInMainWindow, revealMainWindow } from '../windows/main-window-actions';
 import type { PickerWindowController } from '../windows/picker-window-manager';
 import type { LaunchAtLoginService } from '../services/launch-at-login';
-import type { UserMode } from '../../shared/dtos';
-import { Verb } from '../../shared/words';
+import type { ActiveSessionDTO, UserMode } from '../../shared/dtos';
+import { isAdHocSession } from '../../shared/interruption';
+import { Verb, othersRunningLabel } from '../../shared/words';
 import { trayBadgeOf, trayMarkOf } from '../../shared/tray-state';
 import { drawTrayIcon, encodePng, TRAY_ICON_REFRESH_MS, TRAY_ICON_SIZES } from './tray-icon';
+
+/** The longest name a menu item carries, the ellipsis included. */
+const MENU_NAME_CHARS = 40;
 
 /**
  * What the tray's menu does that is not the engine's own (S26): each is the
@@ -17,7 +21,7 @@ import { drawTrayIcon, encodePng, TRAY_ICON_REFRESH_MS, TRAY_ICON_SIZES } from '
  */
 export interface TrayCommands {
   /** Stop, as Today's: logs it with Undo for 10 s; during an interruption, ends it. */
-  stop: () => void;
+  stop: (sessionId: string) => void;
   /** The mode chip's choice: Lunch, Away, or back to work. */
   chooseMode: (mode: UserMode) => void;
   getMode: () => UserMode;
@@ -152,6 +156,8 @@ export class TrayManager {
     } else {
       tip = 'SprintTicker (Idle)';
     }
+    const others = othersRunningLabel(session ? this.engine.countOthersRunning() : 0);
+    if (others) tip += ` · ${others} running`;
     // The icon's number, said: a figure in a corner explains nothing alone.
     const waiting = this.commands?.countWaiting?.() ?? 0;
     if (waiting > 0) tip += ` · ${waiting} waiting to send`;
@@ -211,10 +217,27 @@ export class TrayManager {
     ];
   }
 
+  /**
+   * A task as a menu item names it: its key, or the name of work without a
+   * ticket, whose key all such work shares. `&` doubled: Windows takes a
+   * single one for the underline of a shortcut letter.
+   */
+  private static nameOf(session: ActiveSessionDTO): string {
+    if (!isAdHocSession(session)) return session.taskKey;
+    const name = session.taskTitle;
+    const cut = name.length > MENU_NAME_CHARS ? `${name.slice(0, MENU_NAME_CHARS - 1).trimEnd()}…` : name;
+    return cut.replace(/&/g, '&&');
+  }
+
   /** The menu as things stand now (S26). Public for the tests, which cannot right-click. */
   public buildMenu(): Electron.Menu {
     const session = this.engine.getCurrentSession();
     const interrupting = Boolean(session?.interruption);
+    // With several tasks open, the menu says which one it acts on. Each click
+    // names the session the menu was built for: another can become the main
+    // one while the menu is open.
+    const several = !interrupting && this.engine.getOpenSessions().length > 1;
+    const onTask = (verb: string): string => (several && session ? `${verb} ${TrayManager.nameOf(session)}` : verb);
 
     const template: Electron.MenuItemConstructorOptions[] = [
       { label: 'Open SprintTicker', click: () => this.restoreWindow() },
@@ -235,15 +258,15 @@ export class TrayManager {
       // An interruption pauses and stops as a task does (2026-11-16).
       ...(session
         ? [session.status === 'PAUSED'
-            ? { label: Verb.RESUME, click: this.guarded('resume', () => this.engine.resumeSession()) }
-            : { label: Verb.PAUSE, click: this.guarded('pause', () => this.engine.pauseSession()) }]
+            ? { label: onTask(Verb.RESUME), click: this.guarded('resume', () => this.engine.resumeSession(undefined, { sessionId: session.sessionId })) }
+            : { label: onTask(Verb.PAUSE), click: this.guarded('pause', () => this.engine.pauseSession('user', session.sessionId)) }]
         : []),
       ...(session && this.commands
         ? [{
             label: session.interruption?.interruptedSessionId
               ? `${Verb.STOP}, ${Verb.BACK.toLowerCase()} to ${session.interruption.interruptedTaskKey ?? 'the task'}`
-              : Verb.STOP,
-            click: this.guarded('stop', () => this.commands?.stop())
+              : onTask(Verb.STOP),
+            click: this.guarded('stop', () => this.commands?.stop(session.sessionId))
           }]
         : []),
       ...this.interruptItem(),

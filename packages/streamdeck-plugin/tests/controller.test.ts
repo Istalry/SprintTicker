@@ -114,6 +114,44 @@ describe('DeckController', () => {
     expect(key.alerts).toBe(0);
   });
 
+  it('Press_OnTheSession_NamesTheOneTheKeyShows', async () => {
+    link.push(tracking({ sessionId: 's-1' }));
+    controller.appear('not-done', new FakeKey('a'));
+    controller.appear('interrupt', new FakeKey('b'));
+    await tap('a');
+    await tap('b');
+    // Interrupt is about no task: it starts whatever runs.
+    expect(link.requests).toEqual([{ action: 'stop', sessionId: 's-1' }, { action: 'interrupt' }]);
+  });
+
+  it('Press_AsTheNextTaskTakesOver_AlertsAndSendsNothing_ThenActs', async () => {
+    link.push(tracking({ taskId: 'T-1', sessionId: 's-1' }));
+    const stop = new FakeKey('a');
+    const pause = new FakeKey('b');
+    controller.appear('not-done', stop);
+    controller.appear('session', pause);
+    // T-1 was stopped, and T-2, which ran beside it, comes up under the finger.
+    link.push(tracking({ taskId: 'T-2', sessionId: 's-2', elapsedSeconds: 900 }));
+    clock.advance(ANSWER_SETTLE_MS - 1);
+    await tap('a');
+    await tap('b');
+    expect(link.requests).toEqual([]);
+    expect([stop.alerts, pause.alerts]).toEqual([1, 1]);
+
+    clock.advance(1);
+    await tap('b');
+    expect(link.requests).toEqual([{ action: 'pause', sessionId: 's-2' }]);
+  });
+
+  it('Press_RightAfterATaskStarts_Acts', async () => {
+    // Not a task that took over: whoever started it means it.
+    link.push(tracking({ taskId: 'T-1' }));
+    controller.appear('session', new FakeKey('a'));
+    link.push(tracking({ taskId: 'T-2', elapsedSeconds: 0 }));
+    await tap('a');
+    expect(link.requests).toEqual([{ action: 'pause' }]);
+  });
+
   it('Press_UnknownKey_DoesNothing', async () => {
     await tap('nobody');
     expect(link.requests).toEqual([]);

@@ -191,7 +191,7 @@ describe('DeckActionService', () => {
     it('GetState_NothingRunning_NoSessionNoIconNoPrompt', () => {
       expect(service.getState()).toEqual({
         session: null, icon: null, prompt: null,
-        toPlace: 0, previousTask: null, recent: [], standupRunning: null, nothingTimingInHours: false
+        toPlace: 0, previousTask: null, recent: [], standupRunning: null, nothingTimingInHours: false, othersRunning: 0
       });
     });
 

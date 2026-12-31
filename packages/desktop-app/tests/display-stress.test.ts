@@ -74,7 +74,9 @@ const WEIGHTS: Partial<Record<EventName, number>> = {
   // The bar dropping out and coming back, as a Wi-Fi blip or a restart does.
   barDrop: 1, barBack: 2, barReboot: 1,
   // An interruption over the task: its bolt under Away and Lunch (2026-11-17).
-  interrupt: 2
+  interrupt: 2,
+  // Several tasks at once (2026-12-31): "+1" coming and going, and the next taking over.
+  otherStarts: 2, otherStops: 1, nextTakesOver: 2
 };
 
 /** Gaps between steps, in milliseconds. Zero is the same tick. */
