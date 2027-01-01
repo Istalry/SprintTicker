@@ -1235,6 +1235,19 @@ Ordered; each says what has to be true first.
   Already passed on a stand-in: 60 days of history made by the 2.1.0 app,
   killed during an interruption. Every row was kept, and 2.2.0 opened it.
 
+- [ ] **Second, once 2.2.0 is published: merge Dependabot's two build-tool
+  updates.** Not before: if the check above fails, 2.2.0 is built again, with
+  the tools it was first built with. One at a time, each tried first.
+  1. [#33](https://github.com/Istalry/SprintTicker/pull/33), vite 8.4.6. It
+     bundles the app and the Stream Deck plugin. Run `pnpm deck:pack` before
+     and after: if the plugin's files differ, raise its version above 0.7.0,
+     or the next tag's build refuses it.
+  2. [#34](https://github.com/Istalry/SprintTicker/pull/34), electron-builder
+     26.18. CI never packages, so run `pnpm package:win` with
+     `ELECTRON_BUILDER_CACHE` set to an empty folder: that is what runs the
+     forced tar 8 (see "Dependency debt"). Then `pnpm verify:packed`: without
+     the release key it may fail on the signature, and on nothing else.
+
 - **Several tasks timed at once** (asked and approved 2026-12-30). Six parts,
   in this order; the bar and the Stream Deck come last.
   1. The engine keeps several sessions open: **done**.
