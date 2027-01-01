@@ -150,7 +150,7 @@ time on screen, with or without a bar, beside the icon of whatever holds the
 bar -- the session, a notification, a prompt, lunch:
 
 <p align="center">
-  <img src="docs/images/app-mini-timer.png" alt="The mini timer: OP-12, 01:24:10, pause, stop and switch buttons">
+  <img src="docs/images/app-mini-timer.png" alt="The mini timer: OP-12, 01:24:11, pause, stop and switch buttons">
 </p>
 
 <table>

@@ -222,7 +222,7 @@ Timing a task of your own? **Place…** puts the whole session, from its
 start, on a task of your provider, where its time is then sent.
 
 <p align="center">
-  <img src="../docs/images/app-session-tracking.png" width="80%" alt="Today: OP-12 running for 01:24:07, with Pause, Stop, Interrupt and Switch task, and the day's entries below">
+  <img src="../docs/images/app-session-tracking.png" width="80%" alt="Today: OP-12 running for 01:24:09, with Pause, Stop, Interrupt, Switch task and Start alongside, and the day's entries below">
 </p>
 
 **Stop** is one click: the time is logged, and sent after ten seconds to
@@ -590,7 +590,7 @@ during its notification, the sandwich at lunch, a coffee cup while you are away.
 Timer** in the header or **Mini timer** in the tray menu.
 
 <p align="center">
-  <img src="../docs/images/app-mini-timer.png" alt="The mini timer: OP-12, Fix the lantern glow, 01:24:10, with pause, stop, interrupt, switch and close buttons">
+  <img src="../docs/images/app-mini-timer.png" alt="The mini timer: OP-12, Fix the lantern glow at dusk, 01:24:11, with pause, stop, interrupt, switch and close buttons">
 </p>
 
 - ⏯️ **Pause** and **Resume** act on the session as Today does; paused, the

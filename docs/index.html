@@ -780,7 +780,7 @@
       Timing a task of your own? <strong>Place…</strong> puts the whole session, from its
       start, on a task of your provider, where its time is then sent.</p>
       <p align="center">
-        <img src="images/app-session-tracking.png" width="80%" alt="Today: OP-12 running for 01:24:07, with Pause, Stop, Interrupt and Switch task, and the day's entries below">
+        <img src="images/app-session-tracking.png" width="80%" alt="Today: OP-12 running for 01:24:09, with Pause, Stop, Interrupt, Switch task and Start alongside, and the day's entries below">
       </p><p><strong>Stop</strong> is one click: the time is logged, and sent after ten seconds to
       undo; the task stays open. The <strong>▾</strong> beside it holds the two other ends:
       <strong>✓ Done</strong>, which also moves the task to its done state at your provider
@@ -1133,7 +1133,7 @@
       during its notification, the sandwich at lunch, a coffee cup while you are away. Hover it for what the bar says. Open it with <strong>Mini
       Timer</strong> in the header or <strong>Mini timer</strong> in the tray menu.</p>
       <p align="center">
-        <img src="images/app-mini-timer.png" alt="The mini timer: OP-12, Fix the lantern glow, 01:24:10, with pause, stop, interrupt, switch and close buttons">
+        <img src="images/app-mini-timer.png" alt="The mini timer: OP-12, Fix the lantern glow at dusk, 01:24:11, with pause, stop, interrupt, switch and close buttons">
       </p><ul>
       <li>⏯️ <strong>Pause</strong> and <strong>Resume</strong> act on the session as Today does; paused, the
       row says <strong>❚❚ Paused · MG-12</strong>.</li>
@@ -5126,7 +5126,7 @@
       </tr>
       <tr>
       <td align="left"><code>{ type: &#39;state&#39;, state, at }</code></td>
-      <td align="left">On connection, then on each change: the session (<code>taskId</code>, <code>taskKey</code>, <code>taskTitle</code>, <code>isAdHoc</code>, <code>status: &#39;tracking&#39; | &#39;paused&#39;</code>, <code>elapsedSeconds</code>, <code>finishNeedsConfirmation</code>; <em>2</em>: <code>interruption: { name, backToKey }</code> while one runs, <code>name</code> null until the user names it, <code>backToKey</code> null when it holds no task, and <code>ownerName</code> for a task someone else has now) or null, the bar&#39;s screen <code>icon</code> (<code>pixels</code>, <code>label</code>, and <code>motion</code> while it moves: <code>{ fps, poses, sequence }</code>, its distinct 16x16 poses and the order they play in, at 10 fps at most -- absent until the app has read the frames, and from an app older than the field), and the <code>prompt</code> waiting for an answer. <em>2</em>: <code>toPlace</code>, the interruptions waiting to be placed; <code>previousTask</code> (<code>{ taskId, taskKey, taskTitle }</code>, null during an interruption); <code>recent</code>, up to 3 recent tasks newest first, never one already open; <code>standupRunning: { returnsToKey }</code> or null; <code>nothingTimingInHours</code>; and, optional since plugin 0.7.0, the session&#39;s <code>sessionId</code> and <code>othersRunning</code>, how many other tasks run beside it (paused ones are not counted). Never once a second: <code>at</code> is when <code>elapsedSeconds</code> was read, and the plugin counts on from it (<code>deckElapsedSeconds</code>). The time is pushed again only when it drifts more than 2 s from that count -- the clock set back, a forgotten session paused at the last activity</td>
+      <td align="left">On connection, then on each change: the session (<code>taskId</code>, <code>taskKey</code>, <code>taskTitle</code>, <code>isAdHoc</code>, <code>status: &#39;tracking&#39; | &#39;paused&#39;</code>, <code>elapsedSeconds</code>, <code>finishNeedsConfirmation</code>; <em>2</em>: <code>interruption: { name, backToKey }</code> while one runs, <code>name</code> null until the user names it, <code>backToKey</code> null when it holds no task, and <code>ownerName</code> for a task someone else has now) or null, the bar&#39;s screen <code>icon</code> (<code>pixels</code>, <code>label</code>, and <code>motion</code> while it moves: <code>{ fps, poses, sequence }</code>, its distinct 16x16 poses and the order they play in, at 10 fps at most -- absent until the app has read the frames, and from an app older than the field), and the <code>prompt</code> waiting for an answer. <em>2</em>: <code>toPlace</code>, the interruptions waiting to be placed; <code>previousTask</code> (<code>{ taskId, taskKey, taskTitle }</code>, null during an interruption); <code>recent</code>, up to 3 recent tasks newest first, never one already open; <code>standupRunning: { returnsToKey }</code> or null; <code>nothingTimingInHours</code>; and, optional, as plugins up to 0.6.6 do not read them, the session&#39;s <code>sessionId</code> and <code>othersRunning</code>, how many other tasks run beside it (paused ones are not counted). Never once a second: <code>at</code> is when <code>elapsedSeconds</code> was read, and the plugin counts on from it (<code>deckElapsedSeconds</code>). The time is pushed again only when it drifts more than 2 s from that count -- the clock set back, a forgotten session paused at the last activity</td>
       </tr>
       <tr>
       <td align="left"><code>{ type: &#39;result&#39;, id, ok: true }</code></td>

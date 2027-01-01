@@ -375,12 +375,13 @@ const RUNNING_TASK = '12';
 // Hours before now, task, minutes, comment: the day's logged work so far.
 // Today only: the session panel's table lists the latest worklogs whatever
 // their day, and a total there disagreeing with Work History reads as a bug
-// in the pictures.
+// in the pictures. The last one ends before the running session starts
+// (SESSION_MINUTES ago), or the day's total counts their shared minutes once.
 const WORKLOGS = [
-  [6.5, '14', 85, 'Ripples follow the wind now'],
-  [4.8, '31', 40, 'Hammer and quench sounds'],
-  [3.9, '15', 55, 'Boids, first pass'],
-  [2.5, '33', 70, 'Iron and copper tables']
+  [6.7, '14', 85, 'Ripples follow the wind now'],
+  [5.0, '31', 40, 'Hammer and quench sounds'],
+  [4.1, '15', 55, 'Boids, first pass'],
+  [2.7, '33', 70, 'Iron and copper tables']
 ];
 
 /** The fake OpenProject, serving `CATALOG` on a port of its own. */

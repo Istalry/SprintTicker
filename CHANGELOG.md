@@ -24,8 +24,9 @@
 - **The bar, the Stream Deck and the tray count the other tasks.** They show
   the main task and **+1** for each other one running. The tray's Pause and
   Stop name the task they act on. When the main task ends, the next is
-  shown, and a press in that moment does nothing. The Stream Deck plugin is
-  0.7.0 for this; 0.6.6 keeps working, without the +1.
+  shown, and a press in that moment does nothing. On the
+  Stream Deck it needs the plugin's next version; 0.6.6 keeps working,
+  without the +1.
 - **Work time, and time on tasks.** When tasks ran together, Today, History
   and End my day show both totals and say why they differ. The calendar and
   the day's strip draw such entries side by side, with no overlap warning.
