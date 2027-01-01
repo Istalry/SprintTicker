@@ -1226,7 +1226,7 @@ Ordered; each says what has to be true first.
   3. The window and the mini timer list, start and stop each task: **built**,
      every check run, waiting for the user's own trial.
   4. An interruption can run alongside the other tasks instead of pausing
-     them. The engine's rules: **done**. The question in the windows: planned.
+     them. The engine's rules: **done**. The question in the windows: **built**.
   5. The `sprintticker` command and its MCP server: **built**.
   6. The bar, the Stream Deck and the tray: **built**, on the simulated bar
      only. Not tried on a real bar or deck.

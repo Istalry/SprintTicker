@@ -373,7 +373,7 @@ describe('ActiveTaskHeroCard', () => {
       interruption: {
         id: 'int_1', name: null, title: 'Interruption 10:30', startedAtUtc: '2026-11-10T09:00:00.000Z', index: 1,
         source: 'window' as const, interruptedSessionId: 's1', interruptedTaskKey: 'SPR-142',
-        interruptedTaskTitle: 'The task', interruptedWasPaused: false
+        interruptedTaskTitle: 'The task', interruptedWasPaused: false, waiting: [{ sessionId: 's1', taskKey: 'SPR-142', name: 'SPR-142' }], asksWhichWait: false
       }
     };
     const onPause = vi.fn();

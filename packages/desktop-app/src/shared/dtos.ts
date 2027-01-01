@@ -24,6 +24,13 @@ export interface ActiveSessionDTO {
    * timed an interruption before; the task it holds is in here, paused.
    */
   interruption?: RunningInterruptionDTO;
+  /**
+   * Paused by the interruption that runs, and taken up again when it stops.
+   * Only among the open sessions. On the row itself: the windows are told of
+   * the session and of the open ones in two messages, and a row read from both
+   * was for an instant a task the user had paused, without its button.
+   */
+  waits?: true;
   status: 'TRACKING' | 'PAUSED' | 'COMPLETED';
   startTimeUtc: string; // ISO 8601
   totalPausedSeconds: number;

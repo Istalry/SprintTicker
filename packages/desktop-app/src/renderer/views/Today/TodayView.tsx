@@ -122,7 +122,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
     <InterruptionsToPlace />
 
-    <TodayEntries session={session} others={openTasks?.others} worklogs={worklogs} />
+    <TodayEntries session={session} others={openTasks?.beside} worklogs={worklogs} />
   </div>
   );
 };

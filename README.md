@@ -531,7 +531,7 @@ pnpm test
 pnpm test:coverage
 ```
 
-`pnpm test` runs 4373 tests across 220 files for the app -- the main and shared
+`pnpm test` runs 4390 tests across 221 files for the app -- the main and shared
 process code, plus the renderer's views mounted in jsdom (the renderer is not
 counted in coverage) -- then the animation studio's 117 across 6 files, the
 Stream Deck plugin's 327 across 8, and the AI agent client's 29 in 1;

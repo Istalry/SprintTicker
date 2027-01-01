@@ -160,6 +160,8 @@ export function createElectronApiMock(overrides: Partial<IElectronAPI> = {}): El
     renameInterruption: vi.fn().mockResolvedValue(undefined),
     moveInterruptionStart: vi.fn().mockResolvedValue(TRACKING_SESSION),
     chooseInterruptionTask: vi.fn().mockResolvedValue(TRACKING_SESSION),
+    answerWhichWait: vi.fn().mockResolvedValue(true),
+    setTaskWaits: vi.fn().mockResolvedValue(true),
     placeInterruption: vi.fn().mockResolvedValue(undefined),
     placeInterruptions: vi.fn().mockResolvedValue(undefined),
     keepInterruptionOff: vi.fn().mockResolvedValue(undefined),

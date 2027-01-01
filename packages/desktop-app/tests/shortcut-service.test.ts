@@ -87,7 +87,7 @@ const INTERRUPTED: ActiveSessionDTO = {
   interruption: {
     id: 'int_1', name: null, title: 'Interruption 10:30', startedAtUtc: '2026-10-14T08:30:00.000Z', index: 1,
     source: 'window', interruptedSessionId: 's1', interruptedTaskKey: 'SCRUM-12', interruptedTaskTitle: 'T',
-    interruptedWasPaused: false
+    interruptedWasPaused: false, waiting: [{ sessionId: 's1', taskKey: 'SCRUM-12', name: 'SCRUM-12' }], asksWhichWait: false
   }
 };
 
@@ -304,6 +304,33 @@ describe('ShortcutService', () => {
         body: 'SCRUM-12 still waits, paused. Place it on a task when it ends.',
         route: 'today'
       });
+    });
+
+    it('Interrupt_SeveralTasksRunning_SaysTheyWaitAndWhereToChoose', () => {
+      // The question is in the windows, and none is open: the toast's click opens one.
+      const waiting = ['SCRUM-12', 'SCRUM-15'].map(key => ({ sessionId: key, taskKey: key, name: key }));
+      commands.interrupt.mockReturnValue({ ...INTERRUPTED, interruption: { ...INTERRUPTED.interruption!, waiting, asksWhichWait: true } });
+      pressIt('Ctrl+Alt+Shift+I');
+
+      expect(toasts.show).toHaveBeenLastCalledWith(expect.objectContaining({
+        body: '2 tasks are paused until you are back. Click to keep some running.'
+      }));
+
+      // Answered, then Another: they still wait, and nothing is asked.
+      current = { ...INTERRUPTED, interruption: { ...INTERRUPTED.interruption!, waiting } };
+      commands.interrupt.mockReturnValue(current);
+      pressIt('Ctrl+Alt+Shift+I');
+      expect(toasts.show).toHaveBeenLastCalledWith(expect.objectContaining({
+        body: '2 tasks still wait, paused. Place it on a task when it ends.'
+      }));
+    });
+
+    it('Back_TheTaskWasKeptRunning_StopsTheInterruption_ClaimsNoReturn', () => {
+      current = { ...INTERRUPTED, interruption: { ...INTERRUPTED.interruption!, waiting: [] } };
+      pressIt('Ctrl+Alt+Shift+B');
+
+      expect(commands.back).toHaveBeenCalledTimes(1);
+      expect(toasts.show).toHaveBeenCalledWith(expect.objectContaining({ title: 'Interruption stopped' }));
     });
 
     it('Interrupt_AdHocBefore_NamesItByTitle', () => {

@@ -1115,6 +1115,15 @@ changing it:
     minute with the interruption, and a real overlap with it must be held.
   - **Ask `checkPlacement` before anything is placed or closed**: the kept
     task has those minutes already, and two entries of one task are held.
+- **A window's row is read from one message** (2027-01-01). Main sends the
+  session, then the open ones: a row made from both is wrong between the two.
+  A task kept running read as paused by the user for an instant, its button
+  unmounted, and the keyboard focus fell to the page. So a held task says
+  `waits` itself, in `getOpenSessions()`. Two more about "Your tasks":
+  - **A row never moves because its button was pressed**: no sorting by
+    running there, or the next click lands on another task.
+  - **Never name a task as waiting from `interruptedTaskKey`**: it may have
+    been kept running. `taskToGoBackTo` is what Stop goes back to.
 - **The set-aside is the stand-up's alone now.** `switchSettingAside` puts
   a task aside to come back, and the stand-up restarts it unless it left
   the lists; an entry an interruption of the model before stored still

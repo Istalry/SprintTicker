@@ -4,6 +4,7 @@ import { IPCChannel } from '../../shared/ipc-channels';
 import { FlowSettingKey, PromptDelaysSetting, readPromptDelays } from '../../shared/flow-settings';
 import { normalizeScheduleSettings } from '../../shared/schedule-defaults';
 import { atLocalTime, localDateKey } from '../../shared/local-date';
+import { taskToGoBackTo } from '../../shared/interruption';
 import type { PromptOutlet } from '../windows/prompt-outlet';
 
 const MS_PER_MINUTE = 60_000;
@@ -91,7 +92,7 @@ export function dueReminder(
       minutes,
       name: session.interruption.title,
       interruptionId: session.interruption.id,
-      heldTaskKey: session.interruption.interruptedSessionId ? session.interruption.interruptedTaskKey ?? undefined : undefined
+      heldTaskKey: taskToGoBackTo(session.interruption) ?? undefined
     };
   }
   if (session.status === 'PAUSED' && session.lastPauseStartUtc) {

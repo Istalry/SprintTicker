@@ -525,6 +525,16 @@ describe('IPCHandlerRegistry with the mini timer', () => {
     expect(told()).toEqual(['B:TRACKING', 'A:PAUSED']);
     expect(await handlerFor(IPCChannel.ACT_ON_SESSION)({}, 'no-such-session', 'stop')).toEqual({ success: false, seconds: 0 });
     expect(told()).toEqual(['B:TRACKING', 'A:PAUSED']);
+
+    // During an interruption: which wait, and one of them after all.
+    await handlerFor(IPCChannel.ACT_ON_SESSION)({}, open[1].sessionId, 'resume');
+    const { interruption } = await handlerFor(IPCChannel.INTERRUPTION_START)({}, { source: 'mini' }) as ActiveSessionDTO;
+    const running = async () => (await handlerFor(IPCChannel.GET_OPEN_SESSIONS)({}) as ActiveSessionDTO[]).filter(s => s.status === 'TRACKING').map(s => s.sessionId);
+    expect(await handlerFor(IPCChannel.INTERRUPTION_WHICH_WAIT)({}, interruption!.id, [open[1].sessionId])).toBe(true);
+    expect(await running()).toEqual([open[1].sessionId]);
+    expect(await handlerFor(IPCChannel.INTERRUPTION_TASK_WAITS)({}, interruption!.id, open[1].sessionId, true)).toBe(true);
+    expect(await running()).toEqual([]);
+    expect(told()).toEqual(['B:PAUSED', 'A:PAUSED']);
   });
 
   it('Broadcast_ReachesEveryLiveWindowAndSkipsADestroyedOne', () => {

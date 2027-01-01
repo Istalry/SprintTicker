@@ -1,14 +1,30 @@
 import React, { useEffect, useState } from 'react';
-import { RunningInterruptionDTO, AD_HOC_TITLE_MAX_CHARS } from '../../shared/interruption';
+import { RunningInterruptionDTO, AD_HOC_TITLE_MAX_CHARS, taskToGoBackTo } from '../../shared/interruption';
 import { FlowSettingKey } from '../../shared/flow-settings';
 import { Verb } from '../../shared/words';
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { TaskPicker } from './TaskPicker';
+import { ipcErrorMessage } from '../utils/formatters';
 
 const warn = (what: string) => (err: unknown) => console.warn(`[InterruptionDetails] ${what} failed:`, err);
 
 /** "Started now ▾": how far back the running interruption can be set, in minutes. */
 export const STARTED_AGO_CHOICES = [0, 2, 5, 10] as const;
+
+/** Whose minutes an earlier start takes: only a task that waits gives any. */
+export function comesOff({ waiting }: RunningInterruptionDTO): string | undefined {
+  if (waiting.length === 0) return undefined;
+  return `Set it earlier, and those minutes come off ${waiting.length === 1 ? waiting[0].name : 'the tasks that wait'}`;
+}
+
+/** What the interruption does to the tasks, in one sentence. */
+function whatWaits(interruption: RunningInterruptionDTO): string {
+  const { waiting, interruptedWasPaused, interruptedSessionId } = interruption;
+  if (waiting.length > 1) return `${waiting.length} tasks wait, paused`;
+  const held = waiting[0]?.name ?? taskToGoBackTo(interruption);
+  if (held) return `${held} waits, paused${waiting.length === 0 && interruptedWasPaused ? ', as it was' : ''}`;
+  return interruptedSessionId ? 'No task waits' : '';
+}
 
 /**
  * The running interruption's details on the session card (S9, P8e3): what
@@ -26,6 +42,8 @@ export const InterruptionDetails: React.FC<{ interruption: RunningInterruptionDT
   const [name, setName] = useState(interruption.name ?? '');
   const [startedAgo, setStartedAgo] = useState<number>(0);
   const [choosing, setChoosing] = useState(false);
+  /** Why the task picked cannot take this time: it ran through it, and has the minutes already. */
+  const [refused, setRefused] = useState<string | null>(null);
   // Unknown until read: the explanation waits rather than flash for someone who put it away.
   const [firstSeen, setFirstSeen] = useState<boolean | null>(null);
 
@@ -51,14 +69,18 @@ export const InterruptionDetails: React.FC<{ interruption: RunningInterruptionDT
   };
   const choose = (taskId: string | null) => {
     setChoosing(false);
-    api.chooseInterruptionTask(taskId).catch(warn('Choosing the task'));
+    setRefused(null);
+    api.chooseInterruptionTask(taskId).catch(err => {
+      warn('Choosing the task')(err);
+      setRefused(ipcErrorMessage(err));
+    });
   };
   const putExplanationAway = () => {
     setFirstSeen(true);
     api.saveFlowSetting(FlowSettingKey.FIRST_INTERRUPTION_SEEN, true).catch(warn('Saving the explanation as seen'));
   };
 
-  const held = interruption.interruptedTaskKey;
+  const waits = whatWaits(interruption);
   const label = 'text-[11px] text-text-secondary';
   const small = 'px-3 py-1.5 rounded-lg text-xs font-semibold border border-border-dark text-text-secondary hover:text-white hover:border-focus';
   // The name and the timer first, the help in one muted line (P15a3, the
@@ -92,8 +114,8 @@ export const InterruptionDetails: React.FC<{ interruption: RunningInterruptionDT
 
       <p className={`${label} flex flex-wrap items-center gap-x-1.5 gap-y-1`}>
         <span>
-          {held
-            ? `${held} waits, paused${interruption.interruptedWasPaused ? ', as it was' : ''}; this time is sent once it is placed.`
+          {waits
+            ? `${waits}; this time is sent once it is placed.`
             : 'Nothing was timing: when it ends, it waits to be placed.'}
         </span>
         {interruption.index === 1 && (
@@ -101,7 +123,7 @@ export const InterruptionDetails: React.FC<{ interruption: RunningInterruptionDT
             <span>Started</span>
             <select
               aria-label="When it started"
-              title={held ? `Set it earlier, and those minutes come off ${held}` : undefined}
+              title={comesOff(interruption)}
               value={startedAgo}
               onChange={e => setStart(Number(e.target.value))}
               className="bg-dark-900 border border-border-field rounded px-1.5 py-0.5 text-xs text-white focus:outline-none focus:border-focus"
@@ -131,7 +153,10 @@ export const InterruptionDetails: React.FC<{ interruption: RunningInterruptionDT
         )}
       </div>
 
-      {firstSeen === false && (
+      {refused && <p role="alert" className="text-xs text-accent-red">Not placed there: {refused}</p>}
+
+      {/* One thing at a time: the question's buttons come before the explanation. */}
+      {firstSeen === false && !interruption.asksWhichWait && (
         <div className="flex items-start justify-between gap-3 rounded-lg border border-border-dark bg-dark-900/40 px-3 py-2 text-xs text-text-secondary">
           <p>
             <b className="text-white">Your first interruption.</b>{' '}

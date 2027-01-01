@@ -4,6 +4,7 @@ import { checkOwnWork } from '../../shared/own-work';
 import type { TimeTrackingEngine } from '../engine/time-tracking-engine';
 import type { SessionEnding } from './session-commands';
 
+type WaitingEngine = Pick<TimeTrackingEngine, 'answerWhichWait' | 'keepRunning' | 'makeWait'>;
 type OpenTaskEngine = Pick<TimeTrackingEngine,
   'getOpenSessions' | 'getCurrentSession' | 'pauseSession' | 'resumeSession' | 'setMainSession' | 'startTask' | 'startOwnWork'>;
 
@@ -50,6 +51,27 @@ function perform(engine: OpenTaskEngine, ending: SessionEnding, target: ActiveSe
       return { success, seconds: discardedSeconds };
     }
   }
+}
+
+/**
+ * "Which tasks should wait?", answered in a window: `keepIds` are the open
+ * tasks to keep running, none for "All of them". False when it came too late:
+ * the other window answered, or that interruption is over. Nothing changed.
+ */
+export function answerWhichWait(engine: WaitingEngine, interruptionId: unknown, keepIds: unknown): boolean {
+  if (typeof interruptionId !== 'string' || !interruptionId) throw new ArgumentNullException('interruptionId');
+  if (!Array.isArray(keepIds) || !keepIds.every((id): id is string => typeof id === 'string' && id !== '')) {
+    throw new ArgumentException('The answer needs the tasks to keep running, or none.', 'keepIds');
+  }
+  return engine.answerWhichWait(interruptionId, keepIds);
+}
+
+/** "Keep running" and "Pause" on one task during an interruption. False when it came too late, and nothing changed. */
+export function setTaskWaits(engine: WaitingEngine, interruptionId: unknown, sessionId: unknown, waits: unknown): boolean {
+  if (typeof interruptionId !== 'string' || !interruptionId) throw new ArgumentNullException('interruptionId');
+  if (typeof sessionId !== 'string' || !sessionId) throw new ArgumentNullException('sessionId');
+  if (typeof waits !== 'boolean') throw new ArgumentException('A task waits, or it does not.', 'waits');
+  return waits ? engine.makeWait(interruptionId, sessionId) : engine.keepRunning(interruptionId, [sessionId]).length > 0;
 }
 
 /**

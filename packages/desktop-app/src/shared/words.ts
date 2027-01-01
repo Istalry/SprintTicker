@@ -85,6 +85,43 @@ export function alreadyStopped(taskKey: string): string {
   return `${taskKey} was already stopped. No other task changed.`;
 }
 
+/**
+ * Which tasks an interruption pauses (the mockup approved on 2026-12-30).
+ * *Waiting* is a task held by the interruption, which its Stop brings back;
+ * *Paused* is one the user paused, which it does not.
+ */
+export const WaitWord = {
+  QUESTION: 'Which tasks should wait?',
+  NONE: 'None, run alongside',
+  ALL: 'All of them',
+  WAITING: 'Waiting',
+  KEEP_RUNNING: 'Keep running',
+  YOUR_TASKS: 'Your tasks'
+} as const;
+
+/** The third answer: one task waits, the others run on. */
+export function onlyThisWaits(name: string, isMain: boolean): string {
+  return `Only ${name}${isMain ? ' (main)' : ''}`;
+}
+
+/** "2 tasks wait", or what it means that none does. */
+export function howManyWait(waiting: number): string {
+  if (waiting === 0) return 'runs alongside';
+  return waiting === 1 ? '1 task waits' : `${waiting} tasks wait`;
+}
+
+/** What Stop does to an interruption, as its button's tooltip. `backTo` is the task it goes back to, if any. */
+export function stopInterruptionMeans(backTo: string | null): string {
+  return backTo
+    ? `End the interruption and go back to ${backTo}; place it on a task afterwards`
+    : 'End the interruption; place it on a task afterwards';
+}
+
+/** What Interrupt does to the tasks running, as its button's tooltip. */
+export function interruptMeans(several: boolean): string {
+  return `Start a timer now; ${several ? 'every running task waits' : 'the task waits'} paused, and you place the time afterwards`;
+}
+
 export const WORK_TIME = 'work time';
 
 /**

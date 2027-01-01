@@ -68,7 +68,7 @@ import { OWN_PROJECT_PROVIDER_ID } from '../../shared/local-provider';
 import { providerDisplayName, selectableProviders } from '../../shared/provider-names';
 import { sanitizeServerUrl } from '../../shared/custom-server';
 import { plainSessionEnding, SessionEnding } from '../services/session-commands';
-import { actOnSession, startAlongside } from '../services/open-task-commands';
+import { actOnSession, answerWhichWait, setTaskWaits, startAlongside } from '../services/open-task-commands';
 import type { SessionActionResultDTO } from '../../shared/open-tasks';
 import { UndoService } from '../services/undo-service';
 import { addUndoably, correctUndoably, deleteUndoably, endDayUndoably, moveUndoably,
@@ -499,6 +499,10 @@ export class IPCHandlerRegistry {
       if (taskId !== null && (typeof taskId !== 'string' || !taskId)) throw new ArgumentException('Choosing needs a task id, or null.', 'taskId');
       return this.engine.chooseTaskForInterruption(taskId);
     });
+    ipcMain.handle(IPCChannel.INTERRUPTION_WHICH_WAIT, async (_event, id: unknown, keepIds: unknown): Promise<boolean> =>
+      answerWhichWait(this.engine, id, keepIds));
+    ipcMain.handle(IPCChannel.INTERRUPTION_TASK_WAITS, async (_event, id: unknown, sessionId: unknown, waits: unknown): Promise<boolean> =>
+      setTaskWaits(this.engine, id, sessionId, waits));
     ipcMain.handle(IPCChannel.INTERRUPTION_PLACE, async (_event, id: unknown, taskId: unknown) => {
       if (typeof id !== 'string' || !id || typeof taskId !== 'string' || !taskId) {
         throw new ArgumentException('Placing needs an interruption and a task.');

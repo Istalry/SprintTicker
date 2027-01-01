@@ -32,7 +32,7 @@ const DURING_INTERRUPTION: ActiveSessionDTO = {
   interruption: {
     id: 'int_1', name: 'Call with Marc', title: 'Call with Marc', startedAtUtc: '2026-11-10T09:00:00.000Z', index: 1,
     source: 'deck', interruptedSessionId: 'S-1', interruptedTaskKey: 'SPR-142',
-    interruptedTaskTitle: 'Rework the pause menu', interruptedWasPaused: false
+    interruptedTaskTitle: 'Rework the pause menu', interruptedWasPaused: false, waiting: [{ sessionId: 'S-1', taskKey: 'SPR-142', name: 'SPR-142' }], asksWhichWait: false
   }
 };
 
@@ -114,6 +114,21 @@ describe('PickerWindow', () => {
     await waitFor(() => expect(close).toHaveBeenCalled());
     expect(bridge.switchFromInterruption).not.toHaveBeenCalled();
     expect(bridge.startTask).not.toHaveBeenCalled();
+  });
+
+  it('PlaceMode_ATaskThatRanThroughIt_SaysWhy_AndStaysForAnother', async () => {
+    const bridge = openWith(DURING_INTERRUPTION, 'place');
+    vi.mocked(bridge.chooseInterruptionTask).mockRejectedValueOnce(
+      new Error("Error invoking remote method 'interruption:choose-task': ArgumentException: MG-22 already counts these minutes"));
+    await screen.findByRole('dialog', { name: 'Which task is "Call with Marc" for?' });
+
+    await pickMG22();
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Not placed there: MG-22 already counts these minutes');
+    expect(close).not.toHaveBeenCalled();
+    await pickMG22();
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('PlaceMode_ChoosesTheInterruptionsTask_AndTheTimerRunsOn', async () => {

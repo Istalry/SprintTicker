@@ -120,7 +120,7 @@ describe('AgentService, the reads an AI agent asks for', () => {
       taskKey: 'MISC-1', taskTitle: 'Call with Marc', isAdHoc: true, elapsedSeconds: 300,
       interruption: {
         id: 'f', name: 'Call with Marc', title: 'Call with Marc', startedAtUtc: at(24, 9, 55), index: 1, source: 'window',
-        interruptedSessionId: 's9', interruptedTaskKey: 'MG-13', interruptedTaskTitle: 'Fix the glow', interruptedWasPaused: false,
+        interruptedSessionId: 's9', interruptedTaskKey: 'MG-13', interruptedTaskTitle: 'Fix the glow', interruptedWasPaused: false, waiting: [{ sessionId: 's9', taskKey: 'MG-13', name: 'MG-13' }], asksWhichWait: false,
         interruptedSeconds: 1500
       } as NonNullable<ActiveSessionDTO['interruption']>
     };

@@ -1,5 +1,5 @@
 import type { ActiveSessionDTO } from '../../shared/dtos';
-import { isAdHocSession } from '../../shared/interruption';
+import { isAdHocSession, taskToGoBackTo } from '../../shared/interruption';
 import { Verb } from '../../shared/words';
 import { SETTINGS_ENTRIES, SETTINGS_GROUPS, SettingsGroupId } from '../views/Settings/settings-groups';
 
@@ -69,9 +69,10 @@ export function paletteActions(state: PaletteState): PaletteAction[] {
     }
   }
   if (interruption) {
+    const backTo = taskToGoBackTo(interruption);
     add({
       id: 'stop',
-      label: interruption.interruptedSessionId ? `${Verb.STOP}, ${Verb.BACK.toLowerCase()} to ${interruption.interruptedTaskKey}` : Verb.STOP,
+      label: backTo ? `${Verb.STOP}, ${Verb.BACK.toLowerCase()} to ${backTo}` : Verb.STOP,
       glyph: '■',
       words: ['end interruption', 'finish', 'end', 'return', 'go back']
     });

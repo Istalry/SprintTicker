@@ -35,7 +35,7 @@ export const TODAY_ENTRIES_SHOWN = 5;
  */
 export const TodayEntries: React.FC<{
   session: ActiveSessionDTO | null;
-  /** The other tasks timed at once: a row each, under the main one's. */
+  /** The other tasks timed at once, or kept running during an interruption: a row each, under the first. */
   others?: ActiveSessionDTO[];
   worklogs: WorklogDTO[];
 }> = ({ session, others = [], worklogs }) => {

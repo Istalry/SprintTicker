@@ -17,7 +17,7 @@ import { checkWeek, describeWeekCheck } from '../../shared/week-issues';
 import { weekStartKey } from '../../shared/working-days';
 import { SYNC_STATE_WORDS } from '../../shared/sync-state-words';
 import { matchesSearch } from '../../shared/task-picker';
-import { END_THE_INTERRUPTION_FIRST, InterruptionToPlaceDTO } from '../../shared/interruption';
+import { END_THE_INTERRUPTION_FIRST, InterruptionToPlaceDTO, taskToGoBackTo } from '../../shared/interruption';
 import { finishNeedsConfirmation } from '../../shared/task-left';
 import { ADHOC_PROJECT_ID } from '../../shared/adhoc-project';
 import { OWN_PROJECT_PROVIDER_ID } from '../../shared/local-provider';
@@ -649,7 +649,7 @@ function sessionData(session: ActiveSessionDTO) {
     ...duration(session.elapsedSeconds),
     ownWork: session.isAdHoc,
     interruption: held
-      ? { title: held.title, since: localIso(new Date(held.startedAtUtc)), holds: held.interruptedTaskKey }
+      ? { title: held.title, since: localIso(new Date(held.startedAtUtc)), holds: taskToGoBackTo(held) }
       : null
   };
 }

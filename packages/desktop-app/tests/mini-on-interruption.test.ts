@@ -10,7 +10,7 @@ describe('MiniOnInterruption', () => {
     status: 'TRACKING', startTimeUtc: '2026-11-12T09:00:00.000Z', totalPausedSeconds: 0, elapsedSeconds: 4,
     interruption: {
       id, name: null, title: 'Interruption 10:30', startedAtUtc: '2026-11-12T09:00:00.000Z', index: 1, source,
-      interruptedSessionId: 's1', interruptedTaskKey: 'MG-12', interruptedTaskTitle: 'T', interruptedWasPaused: false
+      interruptedSessionId: 's1', interruptedTaskKey: 'MG-12', interruptedTaskTitle: 'T', interruptedWasPaused: false, waiting: [{ sessionId: 's1', taskKey: 'MG-12', name: 'MG-12' }], asksWhichWait: false
     }
   });
 

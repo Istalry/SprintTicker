@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUpToLine, Pause, Play, Square, X } from 'lucide-react';
 import type { ActiveSessionDTO } from '../../shared/dtos';
-import type { SessionAction } from '../../shared/open-tasks';
+import { openTaskName, SessionAction, TaskDuringInterruption } from '../../shared/open-tasks';
 import { MINI_ICON_PX, MINI_LIST_MAX_PX, MINI_ROW_END_PX, MINI_TASK_ROW_PX } from '../../shared/mini-window';
 import { finishNeedsConfirmation } from '../../shared/task-left';
 import { formatHoursAndMinutes } from '../../shared/time-format';
-import { StateWord, Verb } from '../../shared/words';
+import { StateWord, Verb, WaitWord } from '../../shared/words';
 import { formatSeconds } from '../utils/formatters';
 
 type Step = 'choose' | 'discard' | 'finish';
@@ -13,6 +13,70 @@ type Step = 'choose' | 'discard' | 'finish';
 const ICON = 'p-1.5 rounded-md text-text-secondary hover:text-white hover:bg-dark-700 transition-colors [-webkit-app-region:no-drag]';
 const CHOICE = 'px-1.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors [-webkit-app-region:no-drag]';
 const QUIET = `${CHOICE} text-text-secondary hover:text-white hover:bg-dark-700`;
+
+/** A task's row: its colour, its state when it does not run, its name; then its time and buttons. */
+const MiniTaskRow: React.FC<{ task: ActiveSessionDTO; state?: string; rowEnd: number; children: React.ReactNode }> = ({
+  task, state = StateWord.PAUSED, rowEnd, children
+}) => {
+  const tracking = task.status === 'TRACKING';
+  return (
+    <li className="flex items-center gap-3 border-t border-border-dark" style={{ height: MINI_TASK_ROW_PX, paddingRight: rowEnd }}>
+      <span className={`self-stretch w-1.5 shrink-0 ${tracking ? 'bg-accent-green' : 'bg-accent-amber'}`} aria-hidden="true" />
+      <span className="flex-1 min-w-0 truncate text-xs text-text-primary" title={`${task.taskKey} ${task.taskTitle}`}>
+        {tracking
+          ? <span className="font-mono font-bold">{task.taskKey}</span>
+          : (
+            <span className="text-[11px] font-bold text-accent-amber">
+              <span aria-hidden="true">❚❚</span> {state} · <span className="font-mono">{task.taskKey}</span>
+            </span>
+          )}
+        {' '}{task.taskTitle}
+      </span>
+      {children}
+    </li>
+  );
+};
+
+const MiniTime: React.FC<{ task: ActiveSessionDTO }> = ({ task }) => (
+  <span className="text-sm font-bold font-mono tabular-nums text-white">{formatSeconds(task.elapsedSeconds)}</span>
+);
+
+/**
+ * Every open task while an interruption runs, in the mini timer: which wait
+ * and which run on, each with the one button that changes it, under the main
+ * row's last one. A task the user had paused before has none.
+ */
+export const MiniInterruptionRows: React.FC<{
+  tasks: TaskDuringInterruption[];
+  listRef: React.RefObject<HTMLUListElement | null>;
+  onSetWaits: (task: ActiveSessionDTO, waits: boolean) => void;
+}> = ({ tasks, listRef, onSetWaits }) => (
+  <ul
+    ref={listRef}
+    tabIndex={-1}
+    aria-label={WaitWord.YOUR_TASKS}
+    className="shrink-0 overflow-y-auto overflow-x-hidden focus:outline-none"
+    style={{ maxHeight: MINI_LIST_MAX_PX }}
+  >
+    {tasks.map(({ task, is }) => {
+      const waits = is === 'waiting';
+      const name = openTaskName(task);
+      const label = waits ? `Keep ${name} running` : `${Verb.PAUSE} ${name} until the interruption stops`;
+      return (
+        <MiniTaskRow key={task.sessionId} task={task} state={waits ? WaitWord.WAITING : StateWord.PAUSED} rowEnd={MINI_ROW_END_PX}>
+          <MiniTime task={task} />
+          {is === 'paused'
+            ? <span className="shrink-0" style={{ width: MINI_ICON_PX }} />
+            : (
+              <button type="button" title={label} aria-label={label} className={ICON} onClick={() => onSetWaits(task, !waits)}>
+                {waits ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+              </button>
+            )}
+        </MiniTaskRow>
+      );
+    })}
+  </ul>
+);
 
 /**
  * The tasks timed beside the main one, in the mini timer: a row each, with
@@ -103,7 +167,7 @@ export const MiniTaskRows: React.FC<{
     const tracking = task.status === 'TRACKING';
     return (
       <>
-        <span className="text-sm font-bold font-mono tabular-nums text-white">{formatSeconds(task.elapsedSeconds)}</span>
+        <MiniTime task={task} />
         <div className="flex items-center">
           <button
             type="button"
@@ -154,20 +218,7 @@ export const MiniTaskRows: React.FC<{
       style={{ maxHeight: MINI_LIST_MAX_PX }}
     >
       {tasks.map(task => (
-        <li key={task.sessionId} className="flex items-center gap-3 border-t border-border-dark" style={{ height: MINI_TASK_ROW_PX, paddingRight: rowEnd }}>
-          <span className={`self-stretch w-1.5 shrink-0 ${task.status === 'TRACKING' ? 'bg-accent-green' : 'bg-accent-amber'}`} aria-hidden="true" />
-          <span className="flex-1 min-w-0 truncate text-xs text-text-primary" title={`${task.taskKey} ${task.taskTitle}`}>
-            {task.status === 'TRACKING'
-              ? <span className="font-mono font-bold">{task.taskKey}</span>
-              : (
-                <span className="text-[11px] font-bold text-accent-amber">
-                  <span aria-hidden="true">❚❚</span> {StateWord.PAUSED} · <span className="font-mono">{task.taskKey}</span>
-                </span>
-              )}
-            {' '}{task.taskTitle}
-          </span>
-          {controls(task)}
-        </li>
+        <MiniTaskRow key={task.sessionId} task={task} rowEnd={rowEnd}>{controls(task)}</MiniTaskRow>
       ))}
     </ul>
   );

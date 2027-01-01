@@ -47,12 +47,12 @@ describe('mini timer', () => {
       interruption: {
         id: 'int_1', name: null, title: 'Interruption 10:30', startedAtUtc: '2026-11-10T09:00:00.000Z', index: 2,
         source: 'window' as const, interruptedSessionId: 's1', interruptedTaskKey: 'SPR-142',
-        interruptedTaskTitle: 'The task', interruptedWasPaused: false
+        interruptedTaskTitle: 'The task', interruptedWasPaused: false, waiting: [{ sessionId: 's1', taskKey: 'SPR-142', name: 'SPR-142' }], asksWhichWait: false
       }
     };
     const bridge = installElectronApi({ getCurrentSession: async () => during });
     render(<MiniBar />);
-    await screen.findByText('during SPR-142');
+    await screen.findByText('1 task waits');
 
     // Paused and stopped as a task is (2026-11-16); Stop goes back.
     expect(screen.queryByLabelText('Back to SPR-142')).toBeNull();
@@ -407,7 +407,7 @@ describe('mini timer: the states of S25', () => {
     interruption: {
       id: 'int_1', name: null, title: 'Interruption 10:30', startedAtUtc: '2026-11-10T09:00:00.000Z', index: 1,
       source: 'deck' as const, interruptedSessionId: 's1', interruptedTaskKey: 'SPR-142',
-      interruptedTaskTitle: 'The task', interruptedWasPaused: false
+      interruptedTaskTitle: 'The task', interruptedWasPaused: false, waiting: [{ sessionId: 's1', taskKey: 'SPR-142', name: 'SPR-142' }], asksWhichWait: false
     }
   };
   const PREVIOUS = { id: 't-31', key: 'PF-31', title: 'Lantern glow' } as TaskDTO;
@@ -480,7 +480,7 @@ describe('mini timer: the states of S25', () => {
     installElectronApi({ getCurrentSession: async () => ({ ...INTERRUPTION, interruption: { ...INTERRUPTION.interruption, source: 'mini' as const } }) });
     render(<MiniBar />);
 
-    await screen.findByText('during SPR-142');
+    await screen.findByText('1 task waits');
     expect(screen.queryByLabelText('When it started')).toBeNull();
   });
 

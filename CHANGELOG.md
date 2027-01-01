@@ -11,6 +11,11 @@
   which grows a row per task. **Make main** chooses the one the bar and the
   Stream Deck show. The database is updated once, and 2.1.0 cannot open it
   afterwards.
+- **Choose which tasks an interruption pauses.** With several tasks running,
+  the interruption still starts at once and pauses them all. Today and the
+  mini timer then ask **Which tasks should wait?**: none, only the main one,
+  or all of them. Each task also has **Keep running** or **Pause** while the
+  interruption lasts. A task kept running loses no time.
 - **AI agents and the `sprintticker` command handle several tasks.**
   `start MG-13 --alongside` stops nothing, `now` lists every task open, and
   `--task MG-12` makes `stop`, `done`, `pause` and `resume` act on that task
@@ -40,6 +45,8 @@
 
 ### Fixed
 
+- **Choosing a task for an interruption says why it is refused.** The task
+  picker used to close, and nothing happened.
 - **LOGGED and DONE! play to the end** when another task takes the place of
   the one that ended.
 - **The stand-up during an interruption brings your task back.** With one

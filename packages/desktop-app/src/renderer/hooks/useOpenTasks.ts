@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ActiveSessionDTO } from '../../shared/dtos';
-import { openTasksBeside, SessionAction, StartAlongsideDTO } from '../../shared/open-tasks';
-import { alreadyStopped, MAIN_TASK, ALONGSIDE_STARTED } from '../../shared/words';
+import { openTaskName, openTasksBeside, SessionAction, StartAlongsideDTO, TaskDuringInterruption, tasksDuringInterruption } from '../../shared/open-tasks';
+import { alreadyStopped, MAIN_TASK, ALONGSIDE_STARTED, Verb } from '../../shared/words';
 import { announce } from '../components/LiveAnnouncer';
 
 /**
@@ -11,9 +11,22 @@ import { announce } from '../components/LiveAnnouncer';
  */
 const SETTLE_MS = 400;
 
+const NONE: ActiveSessionDTO[] = [];
+
+/** "Which tasks should wait?": none of them, the first one alone, or all. */
+export type WhichWait = 'none' | 'only' | 'all';
+
 export interface OpenTasks {
-  /** The open tasks beside the main one, the running ones first. */
+  /** The open tasks beside the main one, the running ones first, each with its buttons. None during an interruption. */
   others: ActiveSessionDTO[];
+  /** The tasks timed beside the session shown: `others`, or the ones kept running during an interruption. */
+  beside: ActiveSessionDTO[];
+  /** Every open task while an interruption runs, the main one first. */
+  during: TaskDuringInterruption[];
+  /** Answers "Which tasks should wait?". */
+  answerWhichWait: (answer: WhichWait) => Promise<void>;
+  /** Keeps one task running through the interruption, or makes it wait. */
+  setWaits: (task: ActiveSessionDTO, waits: boolean) => Promise<void>;
   /** Does one thing to one task, named; true when it was still open. */
   act: (target: ActiveSessionDTO, action: SessionAction) => Promise<boolean>;
   /** Whether a button's task has just changed under the pointer. */
@@ -52,9 +65,18 @@ export function useOpenTasks(session: ActiveSessionDTO | null): OpenTasks {
     };
   }, []);
 
-  const others = useMemo(() => openTasksBeside(session, open), [session, open]);
+  const beside = useMemo(() => openTasksBeside(session, open), [session, open]);
+  const during = useMemo(() => tasksDuringInterruption(session, open), [session, open]);
+  const interruption = session?.interruption ?? null;
+  // Their own buttons -- Stop, Done, "Make main" -- come back after the interruption.
+  const others = interruption ? NONE : beside;
 
-  const order = [session?.sessionId ?? '', ...others.map(other => other.sessionId)].join(' ').trim();
+  // The question is a row too: answered, the tasks move up under the pointer.
+  const order = [
+    session?.sessionId ?? '',
+    ...(interruption?.asksWhichWait ? ['?'] : []),
+    ...(interruption ? during.map(row => row.task) : others).map(task => task.sessionId)
+  ].join(' ').trim();
   const shown = useRef(order);
   const shiftedAt = useRef(-Infinity);
   useEffect(() => {
@@ -82,11 +104,30 @@ export function useOpenTasks(session: ActiveSessionDTO | null): OpenTasks {
     return true;
   };
 
+  // Both name the interruption the button was drawn for: main refuses them
+  // once it is over, or answered in the other window, and the state it sends
+  // is all there is to show.
+  const answerWhichWait = async (answer: WhichWait): Promise<void> => {
+    if (settling() || !interruption?.asksWhichWait) return;
+    const [first, ...rest] = interruption.waiting;
+    const keep = answer === 'none' ? interruption.waiting : answer === 'only' ? rest : [];
+    if (!await window.electronAPI.answerWhichWait(interruption.id, keep.map(task => task.sessionId))) return;
+    if (answer === 'none') announce('No task waits. The interruption runs alongside them, with no gap');
+    else if (answer === 'only') announce(`Only ${first.name} waits. The others keep running, with no gap`);
+    else announce(`Every task waits until you press ${Verb.STOP}`);
+  };
+
+  const setWaits = async (task: ActiveSessionDTO, waits: boolean): Promise<void> => {
+    if (settling() || !interruption) return;
+    if (!await window.electronAPI.setTaskWaits(interruption.id, task.sessionId, waits)) return;
+    announce(waits ? `${openTaskName(task)} waits until you press ${Verb.STOP}` : `${openTaskName(task)} keeps running, with no gap`);
+  };
+
   const startAlongside = async (start: StartAlongsideDTO): Promise<void> => {
     const already = open.some(task => task.taskId === start.taskId);
     const started = await window.electronAPI.startAlongside(start);
     announce(already ? `${started.taskKey}: ${MAIN_TASK.toLowerCase()}` : `${started.taskKey} ${ALONGSIDE_STARTED}`);
   };
 
-  return { others, act, settling, startAlongside, gone, clearGone: () => setGone(null) };
+  return { others, beside, during, answerWhichWait, setWaits, act, settling, startAlongside, gone, clearGone: () => setGone(null) };
 }

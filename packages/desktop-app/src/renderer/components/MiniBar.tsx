@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CornerDownRight, History, Link2, ListTodo, Pause, Play, Repeat, Square, X, Zap } from 'lucide-react';
 import { useSession } from '../hooks/useSession';
 import { useScreenIcon } from '../hooks/useScreenIcon';
@@ -6,19 +6,20 @@ import { useToPlaceCount } from '../hooks/useToPlaceCount';
 import { ScreenIcon } from './ScreenIcon';
 import { formatSeconds } from '../utils/formatters';
 import { finishNeedsConfirmation, taskLeftLabel } from '../../shared/task-left';
-import { isAdHocSession } from '../../shared/interruption';
+import { isAdHocSession, taskToGoBackTo } from '../../shared/interruption';
 import type { InterruptionSource } from '../../shared/interruption';
 import type { ActiveSessionDTO, StandupRunningDTO, TaskDTO } from '../../shared/dtos';
 import { FlowSettingKey } from '../../shared/flow-settings';
 import { formatHoursAndMinutes } from '../../shared/time-format';
-import { alreadyStopped, toPlaceLabel, undoCountdown, Verb } from '../../shared/words';
+import { alreadyStopped, howManyWait, interruptMeans, stopInterruptionMeans, toPlaceLabel, undoCountdown, Verb } from '../../shared/words';
 import { OPEN_TASKS_SHOWN } from '../../shared/open-tasks';
 import { MINI_FOOT_ROW_PX, MINI_MAIN_ROW_PX, miniWindowHeight } from '../../shared/mini-window';
-import { MiniTaskRows } from './MiniTaskRows';
+import { MiniInterruptionRows, MiniTaskRows } from './MiniTaskRows';
+import { WaitQuestion } from './WaitQuestion';
 import { useAnnounce } from './LiveAnnouncer';
 import { SessionTitle } from './SessionTitle';
 import { useUndo } from './UndoBar';
-import { STARTED_AGO_CHOICES } from './InterruptionDetails';
+import { comesOff, STARTED_AGO_CHOICES } from './InterruptionDetails';
 import { useCeremonyPrompt, useForgottenReview, useReminder, useResumePrompt } from '../hooks/usePrompts';
 import { MiniPromptRow } from './MiniPromptRow';
 
@@ -130,8 +131,8 @@ function notYoursLabel(session: ActiveSessionDTO): string {
  */
 export const MiniBar: React.FC = () => {
   const { session, openTasks, pause, resume, complete, discard, interrupt, stopInterruption, startTask } = useSession();
-  // During an interruption the task it interrupted waits paused (P6): Back
-  // returns to it, Stop ends the interruption alone, and Interrupt is Another.
+  // During an interruption the tasks it interrupted wait paused (P6), unless
+  // kept running: Stop takes them up again, and Interrupt is Another.
   const interruption = session?.interruption ?? null;
   const sessionId = session?.sessionId ?? null;
   // A stop from here leaves the row empty: Undo takes its place for the hold.
@@ -166,12 +167,17 @@ export const MiniBar: React.FC = () => {
   const [startedAgo, setStartedAgo] = useState<{ id: string; minutes: number } | null>(null);
 
   // Several tasks timed at once: five in all, then a button for the rest.
-  const { others } = openTasks;
+  // During an interruption, every one of them is a row under it.
+  const { others, during } = openTasks;
   const several = others.length > 0;
   const [showAll, setShowAll] = useState(false);
-  const beside = OPEN_TASKS_SHOWN - 1;
-  const hidden = others.length - beside;
-  const rows = showAll ? others : others.slice(0, beside);
+  const shownFirst = interruption ? OPEN_TASKS_SHOWN : OPEN_TASKS_SHOWN - 1;
+  const listed = interruption ? during.length : others.length;
+  const hidden = listed - shownFirst;
+  const rows = showAll ? others : others.slice(0, shownFirst);
+  const duringRows = showAll ? during : during.slice(0, shownFirst);
+  const duringRef = useRef<HTMLUListElement | null>(null);
+  const asksWhichWait = interruption?.asksWhichWait ?? false;
   // A stop of one of several leaves a task in the row, so its Undo has a
   // line of its own -- also when that stop left only one.
   const [stoppedOneOfSeveral, setStoppedOneOfSeveral] = useState(false);
@@ -179,7 +185,7 @@ export const MiniBar: React.FC = () => {
   const undoFoot = session && (several || stoppedOneOfSeveral) ? undoable : null;
   useAnnounce(undoFoot ? undoFoot.expiresAtUtc : null, undoFoot ? `${undoFoot.label}. ${Verb.UNDO} for ${undo.secondsLeft} seconds.` : '');
   const feet = [hidden > 0, openTasks.gone !== null, undoFoot !== null].filter(Boolean).length;
-  const height = miniWindowHeight(rows.length, feet);
+  const height = miniWindowHeight(interruption ? duringRows.length : rows.length, feet, asksWhichWait);
   useEffect(() => {
     window.electronAPI?.setMiniWindowHeight?.(height).catch(warn('Sizing the window'));
   }, [height]);
@@ -275,7 +281,7 @@ export const MiniBar: React.FC = () => {
                 aria-label="When it started"
                 value={startedChoice}
                 onChange={e => setStart(Number(e.target.value))}
-                title={interruption.interruptedTaskKey ? `Set it earlier, and those minutes come off ${interruption.interruptedTaskKey}` : undefined}
+                title={comesOff(interruption)}
                 className="bg-dark-900 border border-border-field rounded px-0.5 text-[11px] text-white focus:outline-none focus:border-focus [-webkit-app-region:no-drag]"
               >
                 {STARTED_AGO_CHOICES.map(m => (
@@ -288,7 +294,9 @@ export const MiniBar: React.FC = () => {
               <span className="shrink-0"><span aria-hidden="true">⚡ </span>{interruption.chosenTask ? <><span aria-hidden="true">↳ </span>{interruption.chosenTask.key}</> : 'not placed yet'}</span>
               <span className="text-text-secondary">·</span>
               <span className="text-text-secondary truncate">
-                {interruption.interruptedTaskKey ? `during ${interruption.interruptedTaskKey}` : `Interruption ${interruption.index}`}
+                {interruption.waiting.length > 0 || during.some(row => row.is === 'running')
+                  ? howManyWait(interruption.waiting.length)
+                  : interruption.interruptedTaskKey ? `during ${interruption.interruptedTaskKey}` : `Interruption ${interruption.index}`}
               </span>
             </>
           )}
@@ -348,7 +356,7 @@ export const MiniBar: React.FC = () => {
       type="button"
       title={interruption
         ? `${Verb.ANOTHER}: end this interruption and start the next one`
-        : `${Verb.INTERRUPT}: start a timer now; the task waits paused`}
+        : session ? interruptMeans(several) : 'Start a timer now, and place its time afterwards'}
       aria-label={interruption ? Verb.ANOTHER : Verb.INTERRUPT}
       className={button}
       onClick={run('Interrupt', () => interrupt('mini'))}
@@ -445,9 +453,7 @@ export const MiniBar: React.FC = () => {
           {interruptButton}
           <button
             type="button"
-            title={interruption.interruptedSessionId
-              ? `End the interruption and go back to ${interruption.interruptedTaskKey}; place it on a task afterwards`
-              : 'End the interruption; place it on a task afterwards'}
+            title={stopInterruptionMeans(taskToGoBackTo(interruption))}
             aria-label={Verb.STOP}
             className={button}
             onClick={run('Stop the interruption', stopInterruption)}
@@ -588,6 +594,22 @@ export const MiniBar: React.FC = () => {
       )}
     </div>
 
+    {interruption && asksWhichWait && (
+      <WaitQuestion
+        mini
+        waiting={interruption.waiting}
+        firstIsMain={interruption.waiting[0].sessionId === interruption.interruptedSessionId}
+        onAnswer={answer => { openTasks.answerWhichWait(answer).catch(warn('Answering which tasks wait')); }}
+        returnFocusTo={duringRef}
+      />
+    )}
+    {duringRows.length > 0 && (
+      <MiniInterruptionRows
+        tasks={duringRows}
+        listRef={duringRef}
+        onSetWaits={(task, waits) => { openTasks.setWaits(task, waits).catch(warn(`${waits ? 'Pausing' : 'Keeping'} ${task.taskKey}`)); }}
+      />
+    )}
     {several && (
       <MiniTaskRows
         tasks={rows}

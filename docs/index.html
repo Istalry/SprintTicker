@@ -812,7 +812,8 @@
       </ul>
       <p>Each task&#39;s time is sent in full. <strong>Switch task</strong> still stops the main task,
       and only that one. Lunch and an interruption pause all of them, and coming
-      back resumes those they paused. The stand-up stops them all, and brings them
+      back resumes those they paused; an interruption also asks
+      <a href="#which-tasks-wait">which ones should wait</a>. The stand-up stops them all, and brings them
       back when it ends.</p>
       <p>The totals then show two figures: <strong>work time</strong>, which counts each hour
       once, and <strong>on tasks</strong>, every task&#39;s own time added up. A line under them
@@ -1004,7 +1005,25 @@
       timed. To move on to another task, end it first -- Stop or Discard --
       then start the task.</li>
       </ul>
-      <p>The mini timer has the same: ⏸️, ↳ Place, ⚡ and ⏹️. The tray menu has
+      <h5>Which tasks wait</h5>
+      <p>With several tasks running, the interruption starts at once and they all
+      wait. Today&#39;s card and the mini timer then ask <strong>Which tasks should wait?</strong>:</p>
+      <ul>
+      <li><strong>None, run alongside</strong> -- no task pauses. Each keeps its time since the
+      interruption began, with no gap.</li>
+      <li><strong>Only MG-12 (main)</strong> -- the main task waits and the others run on. If you
+      had paused the main task yourself, the button names another one.</li>
+      <li><strong>All of them</strong> -- as it is already. No answer means the same.</li>
+      </ul>
+      <p>Answer in either window; the other stops asking. <strong>Your tasks</strong>, under it,
+      says which are <strong>Waiting</strong> and which are <strong>Running</strong>, and changes one at any
+      time: <strong>Keep running</strong>, or <strong>Pause</strong> to make it wait. With a single task
+      there is no question, only its <strong>Keep running</strong>. A task you had paused
+      yourself stays <strong>Paused</strong>. <strong>Stop</strong> takes up again the ones that waited.</p>
+      <p>The bar and the Stream Deck do not ask: use the window or the mini timer.
+      An interruption cannot be placed on a task that ran through it, since that
+      task already has those minutes: SprintTicker says so, and you choose another.</p>
+      <p>The mini timer has the same buttons: ⏸️, ↳ Place, ⚡ and ⏹️. The tray menu has
       <strong>Pause</strong> and <strong>Stop, back to MG-12</strong>.</p>
       <p>When SprintTicker itself ends an interruption -- lunch, the end of your
       day, a night away -- the task stays paused and it asks <strong>Back to MG-12?</strong>:
@@ -1126,9 +1145,10 @@
       <strong>⚡3</strong> beside the buttons counts the interruptions waiting to be placed.</li>
       <li>⚡ <strong>Interrupt</strong> starts a timer at once, as Today&#39;s button does --
       see <a href="#-interrupt-a-timer-at-once">Interrupt</a>. During an interruption the
-      row says which task waits, and offers ↩ <strong>Back</strong> to it, ↳ to choose the
-      task its time goes to, ⚡ <strong>Another</strong> and ⏹️ <strong>Stop</strong>, which ends the
-      interruption alone. Click its title to name it.</li>
+      row says how many tasks wait, and offers ↳ to choose the task its time
+      goes to, ⚡ <strong>Another</strong> and ⏹️ <strong>Stop</strong>, which takes up again the tasks that
+      waited. Each task has a row under it, with ▶ to keep it running or ⏸️ to
+      make it wait. Click the interruption&#39;s title to name it.</li>
       <li>🎛️ <strong>An interruption started from the bar, the Stream Deck or the
       shortcut opens the mini timer</strong>, without taking the focus from what you
       are typing in, unless the window is on screen: &quot;⚡ from the deck · started
@@ -2905,7 +2925,19 @@
       running now, so a late click changes nothing. During an interruption a
       session that is <code>TRACKING</code> is a kept one, and pausing it makes it wait
       again. Lunch, the stand-up, End my day and the forgotten-session check
-      read the kept ones as well as the held ones. No window offers it yet.</li>
+      read the kept ones as well as the held ones.</li>
+      <li><strong>The windows ask which tasks wait</strong> (&quot;Which tasks should wait?&quot;, in
+      Today&#39;s card and the mini timer). The engine keeps the question
+      (<code>asksWhichWait</code>), so an answer in one window takes it out of the other
+      and a window opened later still shows it. It is asked once an interruption
+      has paused several tasks, and ends with <code>answerWhichWait</code>, with any single
+      task kept running, or with the interruption; Another keeps an unanswered
+      one, and neither an Undo nor a restart brings one back. Each open task
+      then has one button, Keep running or Pause (<code>interruption:task-waits</code>).
+      The bar and the deck do not ask.</li>
+      <li><strong>Every &quot;back to MG-12&quot; is <code>taskToGoBackTo</code></strong> (<code>shared/interruption.ts</code>):
+      the first task that waits, or none when all were kept running. The tray,
+      the deck, the shortcuts, the palette, the agents and the windows read it.</li>
       <li><strong>An interruption never goes on a task that kept running</strong>: that task has
       the minutes already. <code>checkPlacement</code> refuses it, before anything is
       placed, by comparing the entries themselves.</li>
@@ -4248,7 +4280,7 @@
       <code>isValidDeviceHost</code> live.</p>
       <hr>
       <h3 id="architecture-testing">8. Testing</h3>
-      <p>Vitest, 4373 tests across 220 files, in two projects: <code>main</code> in Node for
+      <p>Vitest, 4390 tests across 221 files, in two projects: <code>main</code> in Node for
       <code>src/main</code> and <code>src/shared</code>, and <code>renderer</code> in jsdom for React smoke tests
       (<code>tests/renderer/</code>). The renderer&#39;s tests mount every view against a mock
       bridge typed as the whole <code>IElectronAPI</code>, so bridge drift fails the typecheck.
@@ -4351,11 +4383,19 @@
       </tr>
       <tr>
       <td align="left"><code>interruption:start</code></td>
-      <td align="left">Interrupt: <code>{ source?, startedAtUtc? }</code>, <code>source</code> one of <code>window</code>, <code>mini</code>, <code>tray</code>, <code>bar</code>, <code>deck</code>, <code>shortcut</code>, <code>notification</code> (anything else is <code>window</code>). Holds the session open -- paused with reason <code>interruption</code>, nothing logged or sent -- and starts a fragment; during one it is Another. Through <code>ContextScheduleService.interrupt</code>. Answers the session view: while a fragment runs, the fragment as an ad-hoc session with <code>interruption</code> set</td>
+      <td align="left">Interrupt: <code>{ source?, startedAtUtc? }</code>, <code>source</code> one of <code>window</code>, <code>mini</code>, <code>tray</code>, <code>bar</code>, <code>deck</code>, <code>shortcut</code>, <code>notification</code> (anything else is <code>window</code>). Holds the session open -- paused with reason <code>interruption</code>, nothing logged or sent -- and starts a fragment; during one it is Another. Through <code>ContextScheduleService.interrupt</code>. Answers the session view: while a fragment runs, the fragment as an ad-hoc session with <code>interruption</code> set. <code>interruption.waiting</code> lists the tasks that wait for it (<code>{ sessionId, taskKey, name }</code>, the main one first), and <code>asksWhichWait</code> is true until the question is answered, only when several tasks were running</td>
+      </tr>
+      <tr>
+      <td align="left"><code>interruption:which-wait</code></td>
+      <td align="left"><code>(id, keepSessionIds)</code>: the answer to &quot;Which tasks should wait?&quot;. The sessions named run on through the interruption as if never paused; the others wait. Answers <code>false</code>, and changes nothing, when that interruption is over or the question is answered already</td>
+      </tr>
+      <tr>
+      <td align="left"><code>interruption:task-waits</code></td>
+      <td align="left"><code>(id, sessionId, waits)</code>: one task runs on (<code>false</code>) or waits again (<code>true</code>), at any time during the interruption; it answers the question too. <code>false</code> when there was nothing to change</td>
       </tr>
       <tr>
       <td align="left"><code>interruption:another</code></td>
-      <td align="left">Ends the fragment running and starts the next, holding the same session</td>
+      <td align="left">Ends the fragment running and starts the next, holding the same session. A task kept running is kept; an answered question is not asked again</td>
       </tr>
       <tr>
       <td align="left"><code>interruption:back</code></td>
@@ -4411,7 +4451,7 @@
       </tr>
       <tr>
       <td align="left"><code>session:get-open</code> / <code>session:on-open-updated</code> (<strong>Event</strong>)</td>
-      <td align="left">Every open session, the main one first. Sent to every window at each engine notification, and each second while others run beside a paused main task</td>
+      <td align="left">Every open session, the main one first. During an interruption, one it holds has <code>waits: true</code>. Sent to every window at each engine notification, and each second while others run beside a paused main task</td>
       </tr>
       <tr>
       <td align="left"><code>session:act</code> <code>(sessionId, action)</code></td>

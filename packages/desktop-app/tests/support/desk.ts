@@ -187,7 +187,7 @@ export class Desk {
           interruption: {
             id: `i${this.sessionCount}`, name: null, title: 'Interruption', startedAtUtc: next.startTimeUtc, index: 1,
             source: 'window', interruptedSessionId: held?.sessionId ?? null, interruptedTaskKey: held?.taskKey ?? null,
-            interruptedTaskTitle: held?.taskTitle ?? null, interruptedWasPaused: held?.status === 'PAUSED'
+            interruptedTaskTitle: held?.taskTitle ?? null, interruptedWasPaused: held?.status === 'PAUSED', waiting: [], asksWhichWait: false
           }
         };
         this.closeMenu();

@@ -78,7 +78,7 @@ describe('the task list rows', () => {
       interruption: {
         id: 'int_1', name: 'Call with Marc', title: 'Call with Marc', startedAtUtc: '2026-11-10T09:00:00.000Z', index: 1,
         source: 'window' as const, interruptedSessionId: 'S-1', interruptedTaskKey: 'SPR-142',
-        interruptedTaskTitle: 'Rework the pause menu', interruptedWasPaused: false
+        interruptedTaskTitle: 'Rework the pause menu', interruptedWasPaused: false, waiting: [{ sessionId: 'S-1', taskKey: 'SPR-142', name: 'SPR-142' }], asksWhichWait: false
       }
     };
     const bridge = installElectronApi({

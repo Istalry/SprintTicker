@@ -5,9 +5,9 @@ import { WorklogRepository } from '../src/main/db/repositories/worklog-repositor
 import { TaskRepository } from '../src/main/db/repositories/task-repository';
 import { ProjectRepository } from '../src/main/db/repositories/project-repository';
 import { TimeTrackingEngine } from '../src/main/engine/time-tracking-engine';
-import { actOnSession, startAlongside } from '../src/main/services/open-task-commands';
+import { actOnSession, answerWhichWait, setTaskWaits, startAlongside } from '../src/main/services/open-task-commands';
 import { plainSessionEnding } from '../src/main/services/session-commands';
-import { openTasksBeside } from '../src/shared/open-tasks';
+import { openTasksBeside, tasksDuringInterruption } from '../src/shared/open-tasks';
 import type { ProjectDTO, TaskDTO } from '../src/shared/dtos';
 
 /** What the buttons beside an open task do, on the real engine: that task alone, or nothing. */
@@ -131,7 +131,62 @@ describe('Commands on one of several open tasks', () => {
     expect(redrawn).not.toHaveBeenCalled();
   });
 
-  it('Beside_RunningFirst_AndNoneDuringAnInterruption', () => {
+  it('Waits_OneTaskOrTheAnswer_NamedInterruptionOnly', () => {
+    engine.startInterruption();
+    const id = engine.getCurrentSession()!.interruption!.id;
+    for (const bad of [undefined, '', 4]) {
+      expect(() => answerWhichWait(engine, bad, [])).toThrow();
+      expect(() => setTaskWaits(engine, bad, idOf('A'), true)).toThrow();
+      expect(() => setTaskWaits(engine, id, bad, true)).toThrow();
+    }
+    for (const bad of [undefined, 'A', [4], ['']]) expect(() => answerWhichWait(engine, id, bad)).toThrow(/keep running/);
+    expect(() => setTaskWaits(engine, id, idOf('A'), 'yes')).toThrow(/waits/);
+    expect(open()).toEqual({ A: 'PAUSED', B: 'PAUSED' });
+    // It waits already, or is no open task: nothing to do, and the question stays.
+    expect(setTaskWaits(engine, id, idOf('A'), true)).toBe(false);
+    expect(setTaskWaits(engine, id, 'no-such-session', false)).toBe(false);
+    expect(engine.getCurrentSession()?.interruption?.asksWhichWait).toBe(true);
+
+    expect(setTaskWaits(engine, id, idOf('A'), false)).toBe(true);
+    expect(open()).toEqual({ A: 'TRACKING', B: 'PAUSED' });
+    expect(answerWhichWait(engine, id, [idOf('B')])).toBe(false);
+    expect(setTaskWaits(engine, id, idOf('A'), true)).toBe(true);
+    expect(open()).toEqual({ A: 'PAUSED', B: 'PAUSED' });
+    engine.backFromInterruption();
+    expect(setTaskWaits(engine, id, idOf('A'), true)).toBe(false);
+    expect(open()).toEqual({ A: 'TRACKING', B: 'TRACKING' });
+  });
+
+  it('During_MainFirst_ThenRunning_EachWithWhatItDoes', () => {
+    startAlongside(engine, { taskId: 'C' });
+    engine.setMainSession(idOf('A'));
+    act(idOf('B'), 'pause');
+    expect(tasksDuringInterruption(engine.getCurrentSession(), engine.getOpenSessions())).toEqual([]);
+    const { interruption } = engine.startInterruption();
+    const during = () => tasksDuringInterruption(engine.getCurrentSession(), engine.getOpenSessions()).map(row => [row.task.taskId, row.is]);
+
+    expect(during()).toEqual([['A', 'waiting'], ['C', 'waiting'], ['B', 'paused']]);
+    setTaskWaits(engine, interruption!.id, idOf('C'), false);
+    expect(during()).toEqual([['A', 'waiting'], ['C', 'running'], ['B', 'paused']]);
+    // Timed beside the interruption: a row in the day's entries and the calendar.
+    expect(openTasksBeside(engine.getCurrentSession(), engine.getOpenSessions()).map(s => s.taskId)).toEqual(['C']);
+  });
+
+  it('During_ARowStaysInItsPlace_WhenItsButtonIsPressed', () => {
+    // Running ones first, the row pressed jumped and took the focus with it.
+    startAlongside(engine, { taskId: 'C' });
+    const { interruption } = engine.startInterruption();
+    const keys = () => tasksDuringInterruption(engine.getCurrentSession(), engine.getOpenSessions()).map(row => row.task.taskId);
+    const before = keys();
+    for (const id of [...before].reverse()) {
+      setTaskWaits(engine, interruption!.id, idOf(id), false);
+      expect(keys()).toEqual(before);
+    }
+    setTaskWaits(engine, interruption!.id, idOf(before[1]), true);
+    expect(keys()).toEqual(before);
+  });
+
+  it('Beside_RunningFirst_NoneTheInterruptionHolds', () => {
     startAlongside(engine, { taskId: 'C' });
     act(idOf('A'), 'pause');
     const main = engine.getCurrentSession();

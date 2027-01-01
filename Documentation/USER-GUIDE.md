@@ -257,7 +257,8 @@ and Stream Deck show, and the others are listed under it, under
 
 Each task's time is sent in full. **Switch task** still stops the main task,
 and only that one. Lunch and an interruption pause all of them, and coming
-back resumes those they paused. The stand-up stops them all, and brings them
+back resumes those they paused; an interruption also asks
+[which ones should wait](#which-tasks-wait). The stand-up stops them all, and brings them
 back when it ends.
 
 The totals then show two figures: **work time**, which counts each hour
@@ -469,7 +470,28 @@ While it runs, the session card says which task waits, and offers:
   timed. To move on to another task, end it first -- Stop or Discard --
   then start the task.
 
-The mini timer has the same: ⏸️, ↳ Place, ⚡ and ⏹️. The tray menu has
+#### Which tasks wait
+
+With several tasks running, the interruption starts at once and they all
+wait. Today's card and the mini timer then ask **Which tasks should wait?**:
+
+- **None, run alongside** -- no task pauses. Each keeps its time since the
+  interruption began, with no gap.
+- **Only MG-12 (main)** -- the main task waits and the others run on. If you
+  had paused the main task yourself, the button names another one.
+- **All of them** -- as it is already. No answer means the same.
+
+Answer in either window; the other stops asking. **Your tasks**, under it,
+says which are **Waiting** and which are **Running**, and changes one at any
+time: **Keep running**, or **Pause** to make it wait. With a single task
+there is no question, only its **Keep running**. A task you had paused
+yourself stays **Paused**. **Stop** takes up again the ones that waited.
+
+The bar and the Stream Deck do not ask: use the window or the mini timer.
+An interruption cannot be placed on a task that ran through it, since that
+task already has those minutes: SprintTicker says so, and you choose another.
+
+The mini timer has the same buttons: ⏸️, ↳ Place, ⚡ and ⏹️. The tray menu has
 **Pause** and **Stop, back to MG-12**.
 
 When SprintTicker itself ends an interruption -- lunch, the end of your
@@ -581,9 +603,10 @@ Timer** in the header or **Mini timer** in the tray menu.
   **⚡3** beside the buttons counts the interruptions waiting to be placed.
 - ⚡ **Interrupt** starts a timer at once, as Today's button does --
   see [Interrupt](#-interrupt-a-timer-at-once). During an interruption the
-  row says which task waits, and offers ↩ **Back** to it, ↳ to choose the
-  task its time goes to, ⚡ **Another** and ⏹️ **Stop**, which ends the
-  interruption alone. Click its title to name it.
+  row says how many tasks wait, and offers ↳ to choose the task its time
+  goes to, ⚡ **Another** and ⏹️ **Stop**, which takes up again the tasks that
+  waited. Each task has a row under it, with ▶ to keep it running or ⏸️ to
+  make it wait. Click the interruption's title to name it.
 - 🎛️ **An interruption started from the bar, the Stream Deck or the
   shortcut opens the mini timer**, without taking the focus from what you
   are typing in, unless the window is on screen: "⚡ from the deck · started

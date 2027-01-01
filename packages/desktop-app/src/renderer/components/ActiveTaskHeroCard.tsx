@@ -12,11 +12,12 @@ import { TaskPageButton } from './TaskPageButton';
 import { SessionTitle } from './SessionTitle';
 import { InterruptionDetails } from './InterruptionDetails';
 import { StopMenu } from './StopMenu';
-import { isAdHocSession } from '../../shared/interruption';
-import { alreadyStopped, MAIN_TASK, START_ALONGSIDE, StateWord, Verb } from '../../shared/words';
+import { isAdHocSession, taskToGoBackTo } from '../../shared/interruption';
+import { alreadyStopped, interruptMeans, MAIN_TASK, START_ALONGSIDE, StateWord, stopInterruptionMeans, Verb } from '../../shared/words';
 import type { OpenTasks } from '../hooks/useOpenTasks';
 import { DISMISS_BUTTON } from './button-classes';
-import { OpenTaskList } from './OpenTaskList';
+import { InterruptionTaskList, OpenTaskList } from './OpenTaskList';
+import { WaitQuestion } from './WaitQuestion';
 import { useProviderCapabilities } from '../hooks/useProviderCapabilities';
 import { useSyncHealth } from '../hooks/usePrompts';
 
@@ -66,6 +67,7 @@ function usePreviousTask(taskId: string | null): TaskDTO | null {
 
 const BUTTON = 'flex items-center space-x-2 px-5 py-2.5 rounded-lg font-semibold text-sm transition-all';
 const PRIMARY_GREEN = `${BUTTON} bg-accent-green hover:bg-accent-green/90 text-dark-900 shadow-md`;
+const FILLED = `${BUTTON} bg-primary hover:bg-primary/90 text-dark-900 shadow-md`;
 const PLAIN = `${BUTTON} border bg-dark-700 hover:bg-dark-600 text-white border-border-dark`;
 const AMBER = `${BUTTON} bg-accent-amber/10 hover:bg-accent-amber/20 text-accent-amber border border-accent-amber/30`;
 
@@ -101,10 +103,16 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
     endedHere.current = false;
     startRef.current?.focus();
   }, [session]);
-  // An interruption is timed apart from the task it interrupted, which waits
-  // paused (P6). It is otherwise a task nobody planned (2026-11-16): Pause,
-  // Stop -- which takes the task it held up again -- and Another; never Done.
+  // An interruption is timed apart from the tasks it interrupted, which wait
+  // paused (P6) unless the user keeps them running. It is otherwise a task
+  // nobody planned (2026-11-16): Pause, Stop -- which takes the tasks it held
+  // up again -- and Another; never Done.
   const interruption = session?.interruption ?? null;
+  // Its button goes with the task's: the question it raises reads this first,
+  // and one raised from the bar or the deck finds it false.
+  const interruptedHere = useRef(false);
+  const interruptionId = interruption?.id;
+  useEffect(() => { interruptedHere.current = false; }, [interruptionId]);
   const previous = usePreviousTask(session && !interruption ? session.taskId : null);
 
   // The provider this session's time goes to, not the active one (C2).
@@ -121,6 +129,9 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
   });
   const others = openTasks?.others ?? [];
   const several = others.length > 0;
+  const duringRef = useRef<HTMLHeadingElement | null>(null);
+  // While it is asked, the filled button is its answer, not Pause.
+  const asksWhichWait = Boolean(openTasks && interruption?.asksWhichWait);
   // No account yet: the time waits here, and saying "sent" was a promise
   // nothing could keep (second pass, F1).
   const notSetUp = useSyncHealth()?.state === 'not-configured';
@@ -235,12 +246,12 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
         ) : interruption ? (
           <>
             {session.status === 'TRACKING' ? (
-              <button type="button" onClick={onPause} className={`${BUTTON} bg-primary hover:bg-primary/90 text-dark-900 shadow-md`}>
+              <button type="button" onClick={onPause} className={asksWhichWait ? PLAIN : FILLED}>
                 <Pause className="w-4 h-4" />
                 <span>{Verb.PAUSE}</span>
               </button>
             ) : (
-              <button type="button" onClick={onResume} className={PRIMARY_GREEN}>
+              <button type="button" onClick={onResume} className={asksWhichWait ? PLAIN : PRIMARY_GREEN}>
                 <Play className="w-4 h-4" />
                 <span>{Verb.RESUME}</span>
               </button>
@@ -252,9 +263,7 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
               <button
                 type="button"
                 onClick={onStopInterruption}
-                title={interruption.interruptedSessionId
-                  ? `End the interruption and go back to ${interruption.interruptedTaskKey}; place it on a task afterwards`
-                  : 'End the interruption; place it on a task afterwards'}
+                title={stopInterruptionMeans(taskToGoBackTo(interruption))}
                 className={PLAIN}
               >
                 <Square className="w-4 h-4" />
@@ -269,7 +278,7 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
         ) : (
           <>
             {session.status === 'TRACKING' ? (
-              <button type="button" onClick={onPause} className={`${BUTTON} bg-primary hover:bg-primary/90 text-dark-900 shadow-md`}>
+              <button type="button" onClick={onPause} className={FILLED}>
                 <Pause className="w-4 h-4" />
                 <span>{Verb.PAUSE}</span>
               </button>
@@ -291,8 +300,8 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
             />
             <button
               type="button"
-              onClick={onInterrupt}
-              title="Start a timer now; the task waits paused, and you place the time afterwards"
+              onClick={() => { interruptedHere.current = true; onInterrupt(); }}
+              title={interruptMeans(several)}
               className={AMBER}
             >
               <Zap className="w-4 h-4" />
@@ -340,6 +349,26 @@ export const ActiveTaskHeroCard: React.FC<ActiveTaskHeroCardProps> = ({
         )}
       </div>
 
+      {openTasks && interruption && asksWhichWait && (
+        <WaitQuestion
+          waiting={interruption.waiting}
+          firstIsMain={interruption.waiting[0].sessionId === interruption.interruptedSessionId}
+          onAnswer={answer => {
+            openTasks.answerWhichWait(answer).catch(err => console.warn('[ActiveTaskHeroCard] Answering which tasks wait failed:', err));
+          }}
+          returnFocusTo={duringRef}
+          askedHere={interruptedHere}
+        />
+      )}
+      {openTasks && openTasks.during.length > 0 && (
+        <InterruptionTaskList
+          tasks={openTasks.during}
+          headingRef={duringRef}
+          onSetWaits={(task, waits) => {
+            openTasks.setWaits(task, waits).catch(err => console.warn(`[ActiveTaskHeroCard] ${waits ? 'Pausing' : 'Keeping'} ${task.taskKey} failed:`, err));
+          }}
+        />
+      )}
       {openTasks?.gone && (
         <div className="flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg border border-accent-amber/30 bg-accent-amber/10 text-xs text-text-primary">
           <span>{alreadyStopped(openTasks.gone)}</span>

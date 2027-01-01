@@ -77,6 +77,28 @@ export function isInterruptionSource(value: unknown): value is InterruptionSourc
   return typeof value === 'string' && (INTERRUPTION_SOURCES as readonly string[]).includes(value);
 }
 
+/** A task an interruption holds. */
+export interface WaitingTaskDTO {
+  sessionId: string;
+  taskKey: string;
+  /** Its key, or its title for work with no ticket: every such task has the same key. */
+  name: string;
+}
+
+/**
+ * The task the end of an interruption goes back to: the first that waits, or
+ * the main one the user had paused, which is still there. Null when nothing
+ * was timing, or when the tasks run on beside it: there is nothing to go back
+ * to, and no surface may say that one waits.
+ */
+export function taskToGoBackTo(
+  interruption: Pick<RunningInterruptionDTO, 'waiting' | 'interruptedWasPaused' | 'interruptedTaskKey'>
+): string | null {
+  const first = interruption.waiting[0];
+  if (first) return first.taskKey;
+  return interruption.interruptedWasPaused ? interruption.interruptedTaskKey : null;
+}
+
 /**
  * The interruption running, as every surface reads it (§ 11.4 of the
  * plan): one fragment of a run, and the task it holds as it was.
@@ -103,6 +125,15 @@ export interface RunningInterruptionDTO {
    * by the task's whole time at every interruption.
    */
   heldElapsedSeconds?: number;
+  /**
+   * The tasks paused for it, the main one first: its end brings them back.
+   * A task kept running through it is not one, nor is one the user had
+   * paused before -- so what a surface says of the tasks is read here, never
+   * from `interruptedTaskKey`, which names the main task whatever it does.
+   */
+  waiting: WaitingTaskDTO[];
+  /** "Which tasks should wait?" has no answer yet. Asked once, for several tasks. */
+  asksWhichWait: boolean;
   /** The task chosen for its time while it runs (S9): placed there when it ends. */
   chosenTask?: { id: string; key: string; title: string };
 }

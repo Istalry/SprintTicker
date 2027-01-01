@@ -34,7 +34,7 @@ export async function pickAlongside(picked: PickedTask, start: (what: StartAlong
  * (the user's choice, 2026-11-12): it ends first, and main refuses the
  * start too. A picker left open from before it began says so. Settles once main has
  * answered, so the picker window closes only after its request is made; a
- * failure is logged, never thrown -- the picker has closed by then.
+ * failed start is logged, never thrown -- the picker has closed by then.
  */
 export async function pickTask(
   purpose: PickPurpose,
@@ -45,8 +45,10 @@ export async function pickTask(
 ): Promise<void> {
   const warn = (what: string) => (err: unknown) => console.warn(`[Picker] ${what} failed:`, err);
   if (purpose === 'place') {
-    // The timer runs on; only where its time goes is chosen.
-    if (picked.task) await window.electronAPI.chooseInterruptionTask(picked.task.id).catch(warn('Choosing the task'));
+    // The timer runs on; only where its time goes is chosen. The one failure
+    // that is the caller's: a task that ran through the interruption is
+    // refused, and the user has to be told why.
+    if (picked.task) await window.electronAPI.chooseInterruptionTask(picked.task.id);
     return;
   }
   if (session?.interruption && purpose === 'start') {

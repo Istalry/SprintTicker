@@ -8,6 +8,7 @@ import {
   ShortcutChord,
   ShortcutsSetting
 } from '../../shared/flow-settings';
+import { taskToGoBackTo } from '../../shared/interruption';
 import { ToastPresenter, ToastRequest } from './toast-presenter';
 
 /** The slice of Electron's `globalShortcut` this uses, so a test registers nothing. */
@@ -224,17 +225,16 @@ export class ShortcutService {
     const before = this.deps.getCurrentSession();
     switch (action) {
       case 'interrupt':
-        this.deps.commands.interrupt();
         return {
           title: before?.interruption ? 'Another interruption started' : 'Interruption started',
-          body: ShortcutService.describeHeld(before),
+          body: ShortcutService.describeHeld(before, this.deps.commands.interrupt()),
           route: 'today'
         };
       case 'back': {
-        const held = before?.interruption?.interruptedSessionId ? before.interruption.interruptedTaskKey : null;
-        if (!held) return null;
+        if (!before?.interruption?.interruptedSessionId) return null;
+        const held = taskToGoBackTo(before.interruption);
         this.deps.commands.back();
-        return { title: `Back on ${held}`, body: 'The interruption waits on Today to be placed.', route: 'today' };
+        return { title: held ? `Back on ${held}` : 'Interruption stopped', body: 'The interruption waits on Today to be placed.', route: 'today' };
       }
       case 'switch':
         // The picker is a window of its own, and shows itself.
@@ -259,13 +259,19 @@ export class ShortcutService {
 
   /**
    * What the interruption holds (P6): the task waits, paused, and nothing
-   * is logged until the interruption is placed.
+   * is logged until the interruption is placed. With several, the question
+   * is in the windows, and none is open: the toast says it is there.
    */
-  private static describeHeld(before: ActiveSessionDTO | null): string {
+  private static describeHeld(before: ActiveSessionDTO | null, after: ActiveSessionDTO | null): string {
     const later = 'Place it on a task when it ends.';
     if (!before) return later;
+    if (after?.interruption?.asksWhichWait) {
+      return `${after.interruption.waiting.length} tasks are paused until you are back. Click to keep some running.`;
+    }
     if (before.interruption) {
-      const held = before.interruption.interruptedTaskKey;
+      const { waiting } = before.interruption;
+      if (waiting.length > 1) return `${waiting.length} tasks still wait, paused. ${later}`;
+      const held = taskToGoBackTo(before.interruption);
       return held ? `${held} still waits, paused. ${later}` : later;
     }
     const name = before.isAdHoc ? before.taskTitle : before.taskKey;

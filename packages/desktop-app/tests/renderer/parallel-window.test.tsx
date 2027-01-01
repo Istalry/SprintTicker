@@ -285,10 +285,10 @@ describe('Several tasks in the windows', () => {
     expect(document.activeElement).toBe(within(list).getByRole('button', { name: 'Stop OP-17' }));
   });
 
-  it('Interruption_TheHeldTasksRest_NoList', async () => {
+  it('Interruption_TheHeldTasksRest_NoButtonOfTheirOwn', async () => {
     const interruption = {
       id: 'int_1', name: null, title: 'Interruption 10:30', startedAtUtc: '2026-11-10T09:00:00.000Z', index: 1, source: 'window' as const,
-      interruptedSessionId: 'S-1', interruptedTaskKey: 'OP-12', interruptedTaskTitle: 'The task', interruptedWasPaused: false
+      interruptedSessionId: 'S-1', interruptedTaskKey: 'OP-12', interruptedTaskTitle: 'The task', interruptedWasPaused: false, waiting: [{ sessionId: 'S-1', taskKey: 'OP-12', name: 'OP-12' }], asksWhichWait: false
     };
     openWith([{ ...MAIN, sessionId: 'int_1', isAdHoc: true, interruption }], { getOpenSessions: vi.fn().mockResolvedValue([PAUSED, { ...SECOND, status: 'PAUSED' }]) });
     render(<App />);
@@ -296,6 +296,10 @@ describe('Several tasks in the windows', () => {
     expect(await screen.findByRole('button', { name: 'Another' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Tasks running alongside' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start alongside…' })).toBeNull();
+    // Stop, Done and "Make main" come back after it.
+    const list = await screen.findByRole('region', { name: 'Your tasks' });
+    expect(rows(list)).toEqual(['OP-23', 'OP-17']);
+    expect(within(list).queryByRole('button', { name: /^(Stop|Make main|More ways)/ })).toBeNull();
   });
 
   it('Mini_ListsEachTask_WithItsOwnActions', async () => {

@@ -22,6 +22,7 @@ import { TASK_STANDING_CHECK_MS } from '../sync/sync-constants';
 import { TaskOwnership, TaskOwnershipValue } from '../../shared/task-ownership';
 import { TaskClaim, TaskClaimReport } from '../../shared/task-claim';
 import { hasTaskPage } from '../../shared/task-page';
+import { openTaskName } from '../../shared/open-tasks';
 import { alreadyCounts, checkAdHocTitle, END_THE_INTERRUPTION_FIRST, interruptionTitle, InterruptionSource, InterruptionToPlaceDTO, ToPlaceSummaryDTO } from '../../shared/interruption';
 import { InterruptionRecord, InterruptionRepository, interruptionSeconds } from '../db/repositories/interruption-repository';
 import { PREVIOUS_TASK_LOOKBACK, previousTaskId } from '../../shared/previous-task';
@@ -136,6 +137,13 @@ export class TimeTrackingEngine extends EventEmitter {
    * which is what Later is anyway.
    */
   private _chosenTask: { fragmentId: string; taskId: string } | null = null;
+  /**
+   * "Which tasks should wait?" is still to be answered. The app keeps it, not
+   * a window, so both show the same question and one opened later still does.
+   * In memory, and never taken back by an Undo: a question answered or left
+   * behind is not asked twice.
+   */
+  private _asksWhichWait = false;
   /** The minute check of each task being timed (P8e2), by session: when it last asked, and whether it waits on an answer. */
   private readonly _standingChecks = new Map<string, { lastMs: number; inFlight: boolean }>();
   private _claimListeners: Set<(report: TaskClaimReport) => void> = new Set();
@@ -418,9 +426,17 @@ export class TimeTrackingEngine extends EventEmitter {
 
   /**
    * Every open session, running or paused, the main one first. During an
-   * interruption they are the sessions it holds, paused, never its own view.
+   * interruption they are the tasks, never its own view, and the ones it
+   * holds say that they wait.
    */
   public getOpenSessions(): ActiveSessionDTO[] {
+    if (!this._currentSession) return [];
+    const waiting = new Set(this._interruptions.getRunning() ? this.getHeldSessions('interruption').map(held => held.sessionId) : []);
+    return this.openTasks().map(session => (waiting.has(session.sessionId) ? { ...session, waits: true as const } : session));
+  }
+
+  /** The open tasks without `waits`, which is found out from them. */
+  private openTasks(): ActiveSessionDTO[] {
     if (!this._currentSession) return [];
     return this._sessionRepo.getOpenSessions().map(session => this.withTaskState(session));
   }
@@ -463,7 +479,7 @@ export class TimeTrackingEngine extends EventEmitter {
   public getHeldSessions(reason: 'interruption' | 'lunch'): ActiveSessionDTO[] {
     const held = reason === 'interruption'
       ? this.heldBy(this._interruptions.getRunning())
-      : this.getOpenSessions().filter(session => this.openPauseReason(session.sessionId) === reason);
+      : this.openTasks().filter(session => this.openPauseReason(session.sessionId) === reason);
     return held.filter(session => !this._leftPaused.has(session.sessionId));
   }
 
@@ -488,7 +504,7 @@ export class TimeTrackingEngine extends EventEmitter {
 
   /** The open sessions `fragment` paused; those paused for any interruption without one. */
   private heldBy(fragment: InterruptionRecord | null): ActiveSessionDTO[] {
-    return this.getOpenSessions().filter(session =>
+    return this.openTasks().filter(session =>
       session.status === 'PAUSED' && Boolean(session.lastPauseStartUtc) &&
       this._sessionRepo.getOpenPauseReason(session.sessionId) === 'interruption' &&
       !(fragment?.interruptedWasPaused && fragment.interruptedSessionId === session.sessionId)
@@ -751,6 +767,8 @@ export class TimeTrackingEngine extends EventEmitter {
       interruptedWasPaused: wasPaused,
       afterId: null
     });
+    // With one task there is nothing to choose between.
+    this._asksWhichWait = this.getHeldSessions('interruption').length > 1;
     this.startTickLoop();
     this.notifyListeners();
     return this.getCurrentSession()!;
@@ -787,10 +805,45 @@ export class TimeTrackingEngine extends EventEmitter {
     // Chosen for this interruption's time, a task that has the minutes
     // already is no answer any more: it waits to be placed.
     if (kept.some(session => session.taskId === this._chosenTask?.taskId)) this._chosenTask = null;
+    this._asksWhichWait = false;
     this._currentSession = this._sessionRepo.getActiveSession();
     this.startTickLoop();
     this.notifyListeners();
     return kept.map(session => session.sessionId);
+  }
+
+  /**
+   * "Which tasks should wait?", answered: the tasks of `keepIds` run on beside
+   * `interruptionId`, the others wait; none kept, they all do. Once -- the
+   * same question in the other window, or a click meant for an interruption
+   * that is over, changes nothing.
+   *
+   * @returns whether this was the answer.
+   */
+  public answerWhichWait(interruptionId: string, keepIds: readonly string[]): boolean {
+    if (!interruptionId) throw new ArgumentNullException('interruptionId');
+    if (!keepIds) throw new ArgumentNullException('keepIds');
+    if (!this._asksWhichWait || this._interruptions.getRunning()?.id !== interruptionId) return false;
+    if (this.keepRunning(interruptionId, keepIds).length > 0) return true;
+    this._asksWhichWait = false;
+    this.notifyListeners();
+    return true;
+  }
+
+  /**
+   * A task kept running through `interruptionId` waits for it after all, from
+   * now, and comes back with the others. A late click changes nothing: that
+   * interruption is over, or the task does not run beside it.
+   *
+   * @returns whether it waits because of this.
+   */
+  public makeWait(interruptionId: string, sessionId: string): boolean {
+    if (!interruptionId) throw new ArgumentNullException('interruptionId');
+    if (!sessionId) throw new ArgumentNullException('sessionId');
+    if (this._interruptions.getRunning()?.id !== interruptionId) return false;
+    if (!this.keptRunning().some(session => session.sessionId === sessionId)) return false;
+    this.pauseSession('user', sessionId);
+    return true;
   }
 
   /** The sessions running beside the interruption: nothing starts during one, so each was kept. */
@@ -1082,6 +1135,8 @@ export class TimeTrackingEngine extends EventEmitter {
   }
 
   private tellInterruptionEnded(id: string, how: InterruptionEnded['how']): void {
+    // Another goes on with the same tasks, and with the question about them.
+    if (how !== 'another') this._asksWhichWait = false;
     if (how !== 'discard') this.placeOnChosenTask(id);
     const fragment = this._interruptions.get(id);
     if (!fragment) return;
@@ -1262,6 +1317,8 @@ export class TimeTrackingEngine extends EventEmitter {
     const held = session && session.sessionId === running.interruptedSessionId ? session : null;
     const run = this._interruptions.getRun(running.id);
     const title = this.titleOf(running);
+    const waiting = this.getHeldSessions('interruption')
+      .map(task => ({ sessionId: task.sessionId, taskKey: task.taskKey, name: openTaskName(task) }));
     return {
       sessionId: running.id,
       projectId: held?.projectId ?? 'PROJ',
@@ -1282,6 +1339,8 @@ export class TimeTrackingEngine extends EventEmitter {
         interruptedTaskTitle: held?.taskTitle ?? null,
         interruptedWasPaused: running.interruptedWasPaused,
         ...(held ? { heldElapsedSeconds: held.elapsedSeconds } : {}),
+        waiting,
+        asksWhichWait: this._asksWhichWait && waiting.length > 1,
         ...this.chosenTaskOf(running.id)
       },
       // An interruption pauses as a task does (2026-11-16): its time is its

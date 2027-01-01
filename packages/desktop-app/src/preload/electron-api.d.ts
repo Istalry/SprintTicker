@@ -160,6 +160,14 @@ export interface IElectronAPI {
   moveInterruptionStart: (atUtc: string) => Promise<ActiveSessionDTO>;
   /** Where the running interruption's time goes when it ends; null is Later. */
   chooseInterruptionTask: (taskId: string | null) => Promise<ActiveSessionDTO>;
+  /**
+   * "Which tasks should wait?", for the interruption named: the open tasks to
+   * keep running, none for all to wait. False when it came too late -- the
+   * other window answered, or that interruption is over -- and nothing changed.
+   */
+  answerWhichWait: (interruptionId: string, keepSessionIds: string[]) => Promise<boolean>;
+  /** One task during that interruption: it waits for it, or runs on beside it. False as above. */
+  setTaskWaits: (interruptionId: string, sessionId: string, waits: boolean) => Promise<boolean>;
   placeInterruption: (id: string, taskId: string) => Promise<void>;
   placeInterruptions: (ids: string[], taskId: string) => Promise<void>;
   keepInterruptionOff: (id: string) => Promise<void>;

@@ -22,7 +22,7 @@ import {
   deckElapsedSeconds
 } from '../../shared/deck-protocol';
 import { finishNeedsConfirmation } from '../../shared/task-left';
-import { END_THE_INTERRUPTION_FIRST } from '../../shared/interruption';
+import { END_THE_INTERRUPTION_FIRST, taskToGoBackTo } from '../../shared/interruption';
 import { EOD_WRAP_UP_EVENT, RESUME_PROMPT_EVENT, STANDUP_PROMPT_EVENT } from '../../shared/priority-defaults';
 
 /**
@@ -400,7 +400,7 @@ export class DeckActionService {
       elapsedSeconds: session.elapsedSeconds,
       finishNeedsConfirmation: finishNeedsConfirmation(session),
       ...(running
-        ? { interruption: { name: running.name, backToKey: running.interruptedSessionId ? running.interruptedTaskKey ?? '' : null } }
+        ? { interruption: { name: running.name, backToKey: taskToGoBackTo(running) } }
         : {}),
       ...(session.taskOwnerName ? { ownerName: session.taskOwnerName } : {})
     };

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { InterruptionDetails } from '../../src/renderer/components/InterruptionDetails';
 import type { RunningInterruptionDTO } from '../../src/shared/interruption';
 import { installElectronApi } from './electron-api-mock';
@@ -7,7 +7,7 @@ import { installElectronApi } from './electron-api-mock';
 const RUNNING: RunningInterruptionDTO = {
   id: 'int_1', name: null, title: 'Interruption 10:30', startedAtUtc: '2026-11-10T09:30:00.000Z', index: 1,
   source: 'window', interruptedSessionId: 's1', interruptedTaskKey: 'MG-12', interruptedTaskTitle: 'The lantern',
-  interruptedWasPaused: false
+  interruptedWasPaused: false, waiting: [{ sessionId: 's1', taskKey: 'MG-12', name: 'MG-12' }], asksWhichWait: false
 };
 const withProjects = {
   getPickerData: vi.fn().mockResolvedValue({
@@ -110,9 +110,51 @@ describe('the interruption running', () => {
     expect(screen.queryByText('Your first interruption.')).toBeNull();
   });
 
+  it('ChooseATask_ThatRanThroughIt_SaysWhy', async () => {
+    installElectronApi({
+      ...withProjects,
+      chooseInterruptionTask: vi.fn().mockRejectedValue(new Error('ArgumentException: SPR-9 already counts these minutes'))
+    });
+    render(<InterruptionDetails interruption={RUNNING} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Place…' }));
+    fireEvent.click(await screen.findByRole('option', { name: /^Sprint/ }));
+    fireEvent.click(await screen.findByText('SPR-9'));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Not placed there: SPR-9 already counts these minutes');
+  });
+
+  it('WhileTheQuestionIsAsked_TheExplanationWaits', async () => {
+    // Together they pushed the question's buttons below a small window's edge.
+    installElectronApi({ getFlowSetting: vi.fn().mockResolvedValue(false) as never });
+    const { rerender } = render(<InterruptionDetails interruption={{ ...RUNNING, asksWhichWait: true }} />);
+    await act(async () => {});
+    expect(screen.queryByText('Your first interruption.')).toBeNull();
+
+    rerender(<InterruptionDetails interruption={RUNNING} />);
+    expect(screen.getByText('Your first interruption.')).toBeTruthy();
+  });
+
+  it('SeveralWait_OrNone_TheLineAndTheStartSaySo', () => {
+    installElectronApi();
+    const other = { sessionId: 's2', taskKey: 'MG-13', name: 'MG-13' };
+    const { rerender } = render(<InterruptionDetails interruption={{ ...RUNNING, waiting: [...RUNNING.waiting, other] }} />);
+    expect(screen.getByText('2 tasks wait, paused; this time is sent once it is placed.')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'When it started' }).title).toMatch(/come off the tasks that wait$/);
+
+    // The main task kept: only the other gives the minutes.
+    rerender(<InterruptionDetails interruption={{ ...RUNNING, waiting: [other] }} />);
+    expect(screen.getByText('MG-13 waits, paused; this time is sent once it is placed.')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'When it started' }).title).toMatch(/come off MG-13$/);
+
+    rerender(<InterruptionDetails interruption={{ ...RUNNING, waiting: [] }} />);
+    expect(screen.getByText('No task waits; this time is sent once it is placed.')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'When it started' }).title).toBe('');
+  });
+
   it('NothingHeld_SaysItWaitsToBePlaced', () => {
     installElectronApi();
-    render(<InterruptionDetails interruption={{ ...RUNNING, interruptedSessionId: null, interruptedTaskKey: null }} />);
+    render(<InterruptionDetails interruption={{ ...RUNNING, interruptedSessionId: null, interruptedTaskKey: null, waiting: [] }} />);
 
     expect(screen.getByText('Nothing was timing: when it ends, it waits to be placed.')).toBeTruthy();
     expect(screen.queryByText(/come off/)).toBeNull();

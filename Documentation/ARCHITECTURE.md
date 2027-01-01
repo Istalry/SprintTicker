@@ -375,7 +375,19 @@ act on the main one only. The rules:
   running now, so a late click changes nothing. During an interruption a
   session that is `TRACKING` is a kept one, and pausing it makes it wait
   again. Lunch, the stand-up, End my day and the forgotten-session check
-  read the kept ones as well as the held ones. No window offers it yet.
+  read the kept ones as well as the held ones.
+- **The windows ask which tasks wait** ("Which tasks should wait?", in
+  Today's card and the mini timer). The engine keeps the question
+  (`asksWhichWait`), so an answer in one window takes it out of the other
+  and a window opened later still shows it. It is asked once an interruption
+  has paused several tasks, and ends with `answerWhichWait`, with any single
+  task kept running, or with the interruption; Another keeps an unanswered
+  one, and neither an Undo nor a restart brings one back. Each open task
+  then has one button, Keep running or Pause (`interruption:task-waits`).
+  The bar and the deck do not ask.
+- **Every "back to MG-12" is `taskToGoBackTo`** (`shared/interruption.ts`):
+  the first task that waits, or none when all were kept running. The tray,
+  the deck, the shortcuts, the palette, the agents and the windows read it.
 - **An interruption never goes on a task that kept running**: that task has
   the minutes already. `checkPlacement` refuses it, before anything is
   placed, by comparing the entries themselves.
@@ -1670,7 +1682,7 @@ It imports only from `desktop-app/src/shared/`, which is where the fonts and
 
 ## 8. Testing
 
-Vitest, 4373 tests across 220 files, in two projects: `main` in Node for
+Vitest, 4390 tests across 221 files, in two projects: `main` in Node for
 `src/main` and `src/shared`, and `renderer` in jsdom for React smoke tests
 (`tests/renderer/`). The renderer's tests mount every view against a mock
 bridge typed as the whole `IElectronAPI`, so bridge drift fails the typecheck.

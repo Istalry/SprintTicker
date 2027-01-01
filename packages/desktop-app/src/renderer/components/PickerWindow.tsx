@@ -5,6 +5,7 @@ import { TaskPicker } from './TaskPicker';
 import { PlaceInterruptionsDialog } from './PlaceInterruptionsDialog';
 import { useInterruptionsToPlace } from './InterruptionsToPlace';
 import { pickAlongside, pickTask } from '../utils/pick-task';
+import { ipcErrorMessage } from '../utils/formatters';
 import type { PickerWindowMode } from '../../shared/picker-window';
 
 interface PickerWindowProps {
@@ -76,6 +77,8 @@ const TaskPickerWindow: React.FC<{ mode: Exclude<PickerWindowMode, 'place-ended'
   // The picker closes itself right after a pick; the window waits for main
   // to have answered the pick instead.
   const picking = useRef(false);
+  /** Why the interruption cannot go on the task picked: the window stays, for another. */
+  const [refused, setRefused] = useState<string | null>(null);
   // Waits for the session: Start and Switch differ in title and rows.
   if (loading) return null;
 
@@ -83,6 +86,7 @@ const TaskPickerWindow: React.FC<{ mode: Exclude<PickerWindowMode, 'place-ended'
   // ↳ from the mini timer (P12d): which task the running interruption is for.
   const placing = mode === 'place' && session?.interruption ? session.interruption : null;
   return (
+    <>
     <TaskPicker
       isOpen
       asWindow
@@ -100,8 +104,14 @@ const TaskPickerWindow: React.FC<{ mode: Exclude<PickerWindowMode, 'place-ended'
       subtitle={placing ? 'The timer keeps running; its time goes there when it ends.' : undefined}
       onPick={picked => {
         picking.current = true;
-        void pickTask(placing ? 'place' : mode === 'place' ? 'start' : mode, session, picked, startTask, startOwnWork).finally(close);
+        setRefused(null);
+        pickTask(placing ? 'place' : mode === 'place' ? 'start' : mode, session, picked, startTask, startOwnWork).then(close, err => {
+          picking.current = false;
+          setRefused(ipcErrorMessage(err));
+        });
       }}
     />
+    {refused && <p role="alert" className="fixed bottom-2 left-4 text-xs text-accent-red">Not placed there: {refused}</p>}
+    </>
   );
 };

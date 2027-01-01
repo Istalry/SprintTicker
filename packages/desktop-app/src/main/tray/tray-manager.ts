@@ -7,7 +7,7 @@ import { openTaskPickerInMainWindow, revealMainWindow } from '../windows/main-wi
 import type { PickerWindowController } from '../windows/picker-window-manager';
 import type { LaunchAtLoginService } from '../services/launch-at-login';
 import type { ActiveSessionDTO, UserMode } from '../../shared/dtos';
-import { isAdHocSession } from '../../shared/interruption';
+import { isAdHocSession, taskToGoBackTo } from '../../shared/interruption';
 import { Verb, othersRunningLabel } from '../../shared/words';
 import { trayBadgeOf, trayMarkOf } from '../../shared/tray-state';
 import { drawTrayIcon, encodePng, TRAY_ICON_REFRESH_MS, TRAY_ICON_SIZES } from './tray-icon';
@@ -233,6 +233,7 @@ export class TrayManager {
   public buildMenu(): Electron.Menu {
     const session = this.engine.getCurrentSession();
     const interrupting = Boolean(session?.interruption);
+    const backTo = session?.interruption ? taskToGoBackTo(session.interruption) : null;
     // With several tasks open, the menu says which one it acts on. Each click
     // names the session the menu was built for: another can become the main
     // one while the menu is open.
@@ -263,9 +264,7 @@ export class TrayManager {
         : []),
       ...(session && this.commands
         ? [{
-            label: session.interruption?.interruptedSessionId
-              ? `${Verb.STOP}, ${Verb.BACK.toLowerCase()} to ${session.interruption.interruptedTaskKey ?? 'the task'}`
-              : onTask(Verb.STOP),
+            label: backTo ? `${Verb.STOP}, ${Verb.BACK.toLowerCase()} to ${backTo}` : onTask(Verb.STOP),
             click: this.guarded('stop', () => this.commands?.stop(session.sessionId))
           }]
         : []),

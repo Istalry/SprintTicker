@@ -126,7 +126,7 @@ describe('the task-left card', () => {
 
   it.each([
     ['still listed', { ...GIVEN, taskUnlisted: undefined }],
-    ['an interruption', { ...GIVEN, interruption: { id: 'i' } as ActiveSessionDTO['interruption'] }]
+    ['an interruption', { ...GIVEN, interruption: { id: 'i', waiting: [] } as unknown as ActiveSessionDTO['interruption'] }]
   ])('NotShown_%s', (_name, session) => {
     installElectronApi();
     today(session);
