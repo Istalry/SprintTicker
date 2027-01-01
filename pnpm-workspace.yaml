@@ -15,12 +15,13 @@ allowBuilds:
 
 # Transitive security patches.
 #
-# Every entry here is a build-time, dev-time or test-time dependency several
+# Most entries here are build-time, dev-time or test-time dependencies several
 # levels down, reachable only through the packaging, the dev server, the tests
-# or the linter. None of them ship inside the application -- its runtime
-# dependencies carry no advisories. They are pinned rather than waited on
-# because the parents release on their own schedule and a lockfile that reports
-# clean is worth more than one carrying findings nobody reads any more.
+# or the linter. **Three ship inside the application**: ws, and js-yaml and
+# semver, which electron-updater brings and Vite bundles into main. An advisory
+# on one of those is fixed before a release. They are pinned rather than waited
+# on because the parents release on their own schedule and a lockfile that
+# reports clean is worth more than one carrying findings nobody reads any more.
 #
 # Each is pinned inside its existing major, so no parent gets a version it did
 # not ask for. Remove an entry once its parent has moved past it on its own.
@@ -48,9 +49,18 @@ overrides:
   # manifest validation.
   fast-uri@3: '^3.1.9'
 
-  # <4.3.1: quadratic CPU in !!omap resolution, CVE-2026-59870. Via
-  # @eslint/eslintrc, so it leaves with the ESLint 9 migration.
-  js-yaml@4: '^4.3.1'
+  # <4.3.1: quadratic CPU in !!omap resolution, CVE-2026-59870.
+  # <4.3.3: aliases inside a sequence key exhaust memory,
+  # GHSA-2xrw-5p2q-h55j (2027-01-01). Via
+  # electron-builder, and electron-updater, which reads latest.yml with it:
+  # this one ships in the app.
+  js-yaml@4: '^4.3.3'
+
+  # <7.8.6: a crafted range takes quadratic time to parse,
+  # GHSA-rfgr-cjwv-66j6 (2027-01-01). Via
+  # electron-updater, which compares versions with it: this one ships in the
+  # app. 5.7.2, under electron-builder's tiny-async-pool, is build-time only.
+  semver@7: '^7.8.6'
 
   # 0.9.0 to 0.9.11: XML fragment injection through EntityReference.nodeName.
   # Via plist, inside app-builder-lib's macOS signing path -- code this project
@@ -130,10 +140,13 @@ overrides:
   tar@7: '^7.5.24'
 
   # <8.23.0: automatic pong replies with no bound exhaust memory,
-  # GHSA-37g9-w4hg-h9qr. The app asks for ^8.23.1 itself, for its Stream Deck
-  # socket; this is for the copy @elgato/streamdeck 3.0.4 asks for, which is
-  # bundled into the plugin -- so the plugin's version moves with it.
-  ws@8: '^8.23.1'
+  # GHSA-37g9-w4hg-h9qr. <8.23.4: a peer can crash the process or exhaust its
+  # memory or CPU (GHSA-rx28-c24h-x234, -w7p6-25gg-jppr, -25qv-j4h4-x525,
+  # -8862-65x6-997w, 2027-01-01). The app asks for ^8.23.4 itself, for its
+  # Stream Deck socket and the bar's; this is for the copy @elgato/streamdeck
+  # 3.0.4 asks for, which is bundled into the plugin -- so the plugin's version
+  # moves with it.
+  ws@8: '^8.23.4'
 
   # 7.0.x: command injection on Windows when spawning a batch file,
   # GHSA-ghv9-86vm-4v8m. Via ESLint, so only in `pnpm lint`.

@@ -103,6 +103,10 @@ jobs:
       # running. So a plugin that changed since the previous release must
       # carry a higher version; scripts/check-deck-release.js compares the two
       # packs. Before the app's build, which is the slow part.
+      #
+      # Unzipped with Windows' own tar, which reads zip files: the runner's
+      # Git Bash lost `unzip` between v2.1.0 and v2.2.0, whose first build
+      # failed on it, and its own `tar` is GNU's, which does not read them.
       - name: Check the Stream Deck plugin's version
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
@@ -112,7 +116,8 @@ jobs:
           previous=$(git tag --list 'v*' --sort=-v:refname --merged HEAD | grep -v -x -F "${GITHUB_REF_NAME}" | head -1 || true)
           work="${RUNNER_TEMP}/deck-release"
           mkdir -p "${work}/previous" "${work}/new"
-          unzip -q packages/streamdeck-plugin/dist/io.github.istalry.sprintticker.streamDeckPlugin -d "${work}/new"
+          unpack() { "${SYSTEMROOT}/System32/tar.exe" -xf "$1" -C "$2"; }
+          unpack packages/streamdeck-plugin/dist/io.github.istalry.sprintticker.streamDeckPlugin "${work}/new"
           if [ -z "${previous}" ]; then
             echo "No earlier release; nothing to compare."
             exit 0
@@ -127,7 +132,7 @@ jobs:
             echo "::error::Could not read release ${previous} to compare the Stream Deck plugin with."
             exit 1
           fi
-          unzip -q "${work}"/download/*.streamDeckPlugin -d "${work}/previous"
+          unpack "${work}"/download/*.streamDeckPlugin "${work}/previous"
           node scripts/check-deck-release.js "${work}/previous" "${work}/new"
 
       # Unsigned. electron-builder reads CSC_LINK / CSC_KEY_PASSWORD from the

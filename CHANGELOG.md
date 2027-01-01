@@ -69,6 +69,13 @@
 - **`sprintticker stop` says when a note is not kept.** An interruption has
   no note, and the words used to be lost without a sign.
 
+### Security
+
+- **Three libraries inside the app are updated**: ws to 8.23.4, js-yaml to
+  4.3.3 and semver to 7.8.6. They fix six published advisories. With ws, a
+  program on your computer, or a fake bar on your network, could crash or
+  block the app. The Stream Deck plugin 0.7.0 has the new ws too.
+
 ## 2.1.0 — 2026-12-10
 
 ### Added
