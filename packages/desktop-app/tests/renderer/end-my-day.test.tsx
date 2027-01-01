@@ -39,6 +39,9 @@ const open = (overrides: Record<string, unknown> = {}) => {
   return { bridge, props, press };
 };
 const button = () => screen.findByRole('button', { name: /^End my day/ });
+/** Once the day is read: the button is there before, without its figures and not to press yet. */
+const READY = 'End my day · send 2h 05m · 25m left to place';
+const readyButton = () => screen.findByRole('button', { name: READY });
 
 /** End my day (S17, P10a). */
 describe('End my day', () => {
@@ -46,7 +49,7 @@ describe('End my day', () => {
     open();
 
     // 1h 40m + 20m + 1h 45m running; sent: 1h 40m; to send: 20m + 1h 45m; to place: 25m.
-    expect((await button()).textContent).toBe('End my day · send 2h 05m · 25m left to place');
+    await readyButton();
     expect(screen.getByText('3h 45m logged · 1h 40m sent to OpenProject · 2h 05m to send · 25m to place')).toBeTruthy();
     const rows = within(screen.getByRole('table', { name: "Today's entries" })).getAllByRole('row');
     expect(rows.map(r => r.textContent)).toEqual([
@@ -84,7 +87,7 @@ describe('End my day', () => {
     const { bridge, props } = open();
     fireEvent.click(screen.getByRole('checkbox', { name: /Then shut down the PC/ }));
 
-    fireEvent.click(await button());
+    fireEvent.click(await readyButton());
 
     expect(bridge.api.triggerEodWrapUp).toHaveBeenCalledWith({ shouldShutdown: true });
     await vi.waitFor(() => expect(props.onEnded).toHaveBeenCalledTimes(1));
@@ -93,7 +96,7 @@ describe('End my day', () => {
   it('Refused_SaysWhy_StaysOpen', async () => {
     const { props } = open({ triggerEodWrapUp: vi.fn().mockRejectedValue(new Error('disk full')) });
 
-    fireEvent.click(await button());
+    fireEvent.click(await readyButton());
 
     expect((await screen.findByRole('alert')).textContent).toBe('Not ended: disk full');
     expect(props.onEnded).not.toHaveBeenCalled();
