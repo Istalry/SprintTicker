@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 — 2027-01-01
 
 ### Added
 
@@ -25,8 +25,7 @@
   the main task and **+1** for each other one running. The tray's Pause and
   Stop name the task they act on. When the main task ends, the next is
   shown, and a press in that moment does nothing. On the
-  Stream Deck it needs the plugin's next version; 0.6.6 keeps working,
-  without the +1.
+  Stream Deck it needs plugin 0.7.0; 0.6.6 keeps working, without the +1.
 - **Work time, and time on tasks.** When tasks ran together, Today, History
   and End my day show both totals and say why they differ. The calendar and
   the day's strip draw such entries side by side, with no overlap warning.
@@ -53,6 +52,11 @@
 - **The stand-up during an interruption brings your task back.** With one
   task open, joining the stand-up from an interruption used to start a new
   task named after the interruption when the stand-up ended.
+- **Check my week counts the task an interruption holds.** During an
+  interruption, the time of the task that waits was listed as not timed, in
+  the window and in `sprintticker check`.
+- **`sprintticker stop` says when a note is not kept.** An interruption has
+  no note, and the words used to be lost without a sign.
 
 ## 2.1.0 — 2026-12-10
 

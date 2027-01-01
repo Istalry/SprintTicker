@@ -1223,17 +1223,18 @@ Ordered; each says what has to be true first.
   in this order; the bar and the Stream Deck come last.
   1. The engine keeps several sessions open: **done**.
   2. A day's total counts each hour once: **done**.
-  3. The window and the mini timer list, start and stop each task: **built**,
-     every check run, waiting for the user's own trial.
+  3. The window and the mini timer list, start and stop each task: **done**,
+     tried and accepted by the user.
   4. An interruption can run alongside the other tasks instead of pausing
-     them. The engine's rules: **done**. The question in the windows: **built**.
-  5. The `sprintticker` command and its MCP server: **built**.
-  6. The bar, the Stream Deck and the tray: **built**, on the simulated bar
+     them. The engine's rules and the question in the windows: **done**.
+  5. The `sprintticker` command and its MCP server: **done**. Every command
+     was run against a demo app (2027-01-01).
+  6. The bar, the Stream Deck and the tray: **done**, on the simulated bar
      only. Not tried on a real bar or deck.
 
-  **Before a release:** `pnpm db:check-migration` on the user's data, since
-  2.1.0 cannot open the database afterwards, and `pnpm docs:images` for the
-  guide's pictures.
+  Ships in **2.2.0**, with the Stream Deck plugin 0.7.0. **Before its tag is
+  pushed:** `pnpm db:check-migration` on the user's data, since 2.1.0 cannot
+  open the database afterwards.
 
 - **Work of your own on the fly, one line per task, a calendar** (a user's
   feedback on 2.0.1-rc2, decided 2026-11-24). The design and the user's
