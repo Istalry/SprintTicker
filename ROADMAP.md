@@ -1219,6 +1219,22 @@ Each phase's status is kept in the plan's last section, not here.
 
 Ordered; each says what has to be true first.
 
+- [ ] **First: check 2.2.0 on a real database, then publish its draft.** On
+  the computer that has SprintTicker and its history, since 2.1.0 cannot open
+  the database once 2.2.0 has updated it. The draft `v2.2.0` is built and
+  signed (2027-01-01).
+  1. Quit SprintTicker from its tray icon: closing the window leaves it running.
+  2. In an ordinary terminal, in an up-to-date clone (`git pull`, then
+     `pnpm install`): `pnpm db:check-migration`. It works on a copy. With no
+     clone there, copy `sprintticker.db`, `-wal` and `-shm` from
+     `%APPDATA%\SprintTicker` to a computer that has one, and run
+     `pnpm db:check-migration <path to sprintticker.db>`.
+  3. **OK** at the end: publish the draft on GitHub. **PROBLEMS**: do not
+     publish; fix the migration first.
+
+  Already passed on a stand-in: 60 days of history made by the 2.1.0 app,
+  killed during an interruption. Every row was kept, and 2.2.0 opened it.
+
 - **Several tasks timed at once** (asked and approved 2026-12-30). Six parts,
   in this order; the bar and the Stream Deck come last.
   1. The engine keeps several sessions open: **done**.
@@ -1232,9 +1248,8 @@ Ordered; each says what has to be true first.
   6. The bar, the Stream Deck and the tray: **done**, on the simulated bar
      only. Not tried on a real bar or deck.
 
-  Ships in **2.2.0**, with the Stream Deck plugin 0.7.0. **Before its draft
-  is published:** `pnpm db:check-migration` on the user's data, since 2.1.0 cannot
-  open the database afterwards.
+  Ships in **2.2.0**, with the Stream Deck plugin 0.7.0, once the check above
+  has passed.
 
 - **Work of your own on the fly, one line per task, a calendar** (a user's
   feedback on 2.0.1-rc2, decided 2026-11-24). The design and the user's
@@ -1707,11 +1722,15 @@ already measures.
 - [x] **ws and cross-spawn** (2026-12-02): ws 8.23.1 in the app and, by
   override, in the plugin's bundle (plugin 0.6.6); cross-spawn 7.1.2 under
   ESLint, by override within 7.
-- [ ] **tar 8 under electron-builder.** Seventeen tar advisories
-  (2026-12-01/02) are fixed only in 8, a new API: forced, it would break
-  electron-builder's `tar.extract` and `tar.create`. 7.5.24 is pinned for
-  the one fixed in 7. Leaves when electron-builder moves to tar 8; tar
-  runs only while packaging.
+- [x] **The three that ship** (2027-01-01): ws 8.23.4, js-yaml 4.3.3 and
+  semver 7.8.6, in 2.2.0.
+- [x] **tar 8 under electron-builder, and the last seven** (2027-01-01). tar
+  8 was first thought to break electron-builder 26. It keeps the one call a
+  Windows build makes, `extract({ file, cwd, strip })`: the toolchain archives
+  unpack to the same files, and a package builds from an empty cache. Forced
+  by override until electron-builder asks for 8. With it: axios 1.23,
+  parse5 8.1, minimatch 11.0.31, postcss-selector-parser 7.2,
+  http-cache-semantics 4.3 and semver 5.7.3, all build or test tools.
 - [ ] **zod 3 in the Stream Deck plugin.** Leaves when `@elgato/utils` moves
   to zod 4; its input is the Stream Deck app on the same machine.
 - [ ] **Tailwind 3 -> 4.** It drops postcss-selector-parser and the
