@@ -15,7 +15,8 @@ import { END_THE_INTERRUPTION_FIRST } from '../src/shared/interruption';
 import { formatHoursAndMinutes } from '../src/shared/time-format';
 import { twoTotals } from '../src/shared/words';
 import type { ProviderManager } from '../src/main/providers/provider-manager';
-import type { ProjectDTO, TaskDTO } from '../src/shared/dtos';
+import { normalizeScheduleSettings } from '../src/shared/schedule-defaults';
+import type { ProjectDTO, ScheduleSettingsDTO, TaskDTO } from '../src/shared/dtos';
 import { EXIT, runCli } from '../../agent-cli/src/cli';
 
 /**
@@ -35,6 +36,7 @@ describe('Several tasks from the command line', () => {
   let undo: UndoService;
   let agent: AgentService;
   let moved: string[];
+  let schedule: ScheduleSettingsDTO | null;
 
   const open = () => Object.fromEntries(engine.getOpenSessions().map(s => [s.taskId, s.status]));
   const main = () => engine.getOpenSessions()[0]?.taskId;
@@ -86,6 +88,7 @@ describe('Several tasks from the command line', () => {
     projects.saveProject({ id: 'P', key: 'MG', name: 'Mango', providerId: 'jira' } as ProjectDTO);
     for (const task of TASKS) tasks.saveTask(task);
     moved = [];
+    schedule = null;
     const remote = { providerId: 'jira', providerName: 'Jira', minimumLoggableSeconds: 60, findWorklog: async () => null };
     const manager = {
       getActiveProvider: () => remote,
@@ -102,7 +105,7 @@ describe('Several tasks from the command line', () => {
       worklogsOn: day => worklogs.getWorklogsByDate(day),
       worklogsBetween: (from, to) => worklogs.getWorklogsBetween(from, to),
       toPlace: () => engine.getInterruptionsToPlace(),
-      schedule: () => null,
+      schedule: () => schedule,
       weekChanges: () => null,
       providerName: () => 'Jira',
       isWorkingDay: () => true,
@@ -242,6 +245,37 @@ describe('Several tasks from the command line', () => {
 
     await type('stop');
     expect(open()).toEqual({ B: 'TRACKING' });
+  });
+
+  it('Stop_AnInterruptionWithANote_SaysTheNoteWasNotKept', async () => {
+    twoRun();
+    engine.startInterruption();
+    at(9, 40);
+
+    expect(await type('stop', 'Call', 'about', 'delivery')).toEqual(ok(expect.stringMatching(
+      /^Ended the interruption "Interruption 09:30" after 10m: it waits to be placed\. The note was not kept: an interruption has none\. Name it in SprintTicker\. 2 tasks are open, 2 running/
+    )));
+
+    // Without a note, nothing is said of one.
+    engine.startInterruption();
+    expect((await type('stop')).text).not.toContain('note');
+  });
+
+  it('Check_SeveralOpen_TheTimeOfEachIsNoGap', async () => {
+    schedule = normalizeScheduleSettings({});
+    const gaps = async () => (await type('check')).text.split('\n').filter(line => /Tuesday|working hours|gap/.test(line));
+    at(9);
+    engine.startTask('A');
+    at(12);
+    startAlongside(engine, { taskId: 'B' });
+
+    // B is the main task, timed for no time yet: A covers the morning.
+    expect((await gaps()).join()).not.toContain('Tuesday');
+
+    // Held by an interruption, they still do.
+    engine.startInterruption();
+    at(12, 5);
+    expect((await gaps()).join()).not.toContain('Tuesday');
   });
 
   it('Stop_SeveralRunning_NoName_AsksWhich', async () => {

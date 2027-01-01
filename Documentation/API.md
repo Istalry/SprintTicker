@@ -273,7 +273,7 @@ as the body. The commands are `AGENT_COMMANDS`:
 | `to-place` | -- | Interruptions waiting to be placed |
 | `tasks` | `search`: a key or words | Matching tasks, an exact key first, the user's own work included |
 | `start` | `task`: a key, or the id `tasks` gives; `alongside`: true to stop nothing | Starts it; with one running, switches (the main task is stopped and logged). Alongside a task already open, says so and starts no second timer. Refused during an interruption |
-| `stop` | `note` (optional): the entry's note; `task` | Stops and logs, held ten seconds for the user's Undo; during an interruption, ends it and takes the held tasks up again |
+| `stop` | `note` (optional): the entry's note; `task` | Stops and logs, held ten seconds for the user's Undo; during an interruption, ends it and takes the held tasks up again, and says that a `note` was not kept |
 | `done` | `confirmed`: true once the user said yes; `task` | Stop, then Done at the provider, with the same Undo; without `confirmed`, nothing happens |
 | `pause`, `resume` | `task` | The pause button |
 

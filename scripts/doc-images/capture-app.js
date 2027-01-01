@@ -371,6 +371,9 @@ const CATALOG = [
 const USER_NAME = 'Alex Moreau';
 // The task the pictures time.
 const RUNNING_TASK = '12';
+// The one timed alongside it, and for how long.
+const ALONGSIDE_TASK = '33';
+const ALONGSIDE_MINUTES = 35;
 
 // Hours before now, task, minutes, comment: the day's logged work so far.
 // Today only: the session panel's table lists the latest worklogs whatever
@@ -403,13 +406,14 @@ function openDb(profile) {
 }
 
 /**
- * Moves the running session's start back. The engine computes the elapsed
- * time from the row on every tick, so the next frame shows it.
+ * Moves the running session's start back, or with several, the one of
+ * `taskId`. The engine computes the elapsed time from the row on every tick,
+ * so the next frame shows it.
  */
-function backdateSession(profile, minutes) {
+function backdateSession(profile, minutes, taskId = null) {
   const db = openDb(profile);
-  db.prepare("UPDATE active_sessions SET start_time_utc = ? WHERE status = 'TRACKING'").run(
-    new Date(Date.now() - minutes * 60 * 1000).toISOString()
+  db.prepare("UPDATE active_sessions SET start_time_utc = ? WHERE status = 'TRACKING' AND task_id = COALESCE(?, task_id)").run(
+    new Date(Date.now() - minutes * 60 * 1000).toISOString(), taskId
   );
   db.close();
 }
@@ -518,6 +522,8 @@ async function captureWithBar(page, framesDir, profile) {
   mini.close();
   await page.api('toggleMiniWindow()');
 
+  await shootSeveralTasks(page, profile);
+
   await listener(page, true);
   await clip(page, framesDir, 'banner', 3000, () =>
     page.api(`simulateNotification({ appId: 'slack', appName: 'Slack', title: 'Mira', body: 'Playtest at three?' })`)
@@ -590,6 +596,35 @@ async function captureWithBar(page, framesDir, profile) {
   backdateSession(profile, SESSION_MINUTES);
   await sleep(1500);
   await page.api('pauseSession()');
+}
+
+/**
+ * A second task timed alongside, then an interruption and its question, on
+ * Today and on the mini timer. Both are discarded, so nothing of them is in
+ * the pictures after these.
+ */
+async function shootSeveralTasks(page, profile) {
+  await page.api(`startAlongside({ taskId: '${ALONGSIDE_TASK}' })`);
+  backdateSession(profile, ALONGSIDE_MINUTES, ALONGSIDE_TASK);
+  const open = await page.api('getOpenSessions()');
+  const idOf = task => open.find(session => session.taskId === task).sessionId;
+  await page.api(`actOnSession('${idOf(RUNNING_TASK)}', 'main')`);
+  await page.api('toggleMiniWindow()');
+  const mini = await Page.open(url => url.includes('#mini'));
+  await sleep(1500);
+  await page.shot('app-parallel-tasks');
+  await mini.shot('app-mini-timer-parallel');
+
+  const { interruption } = await page.api('interrupt()');
+  await page.api(`renameInterruption('${interruption.id}', 'Call with Rin')`);
+  await sleep(1500);
+  await page.shot('app-interruption-question');
+  await mini.shot('app-mini-timer-question');
+
+  await page.api('discardInterruption()');
+  await page.api(`actOnSession('${idOf(ALONGSIDE_TASK)}', 'discard')`);
+  mini.close();
+  await page.api('toggleMiniWindow()');
 }
 
 /**

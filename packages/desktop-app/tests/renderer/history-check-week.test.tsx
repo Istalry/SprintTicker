@@ -94,6 +94,23 @@ describe('Check my week', () => {
     await waitFor(() => expect(bridge.api.getWorklogsByDate).toHaveBeenCalledWith(TUESDAY));
   });
 
+  it('SeveralOpenTasks_TheTimeOfEachIsNoGap', async () => {
+    const task = (sessionId: string, startTimeUtc: string) => ({
+      sessionId, taskId: sessionId, taskKey: sessionId, taskTitle: sessionId, projectId: 'p', isAdHoc: false, startTimeUtc,
+      status: 'TRACKING' as const, totalPausedSeconds: 0, elapsedSeconds: 0
+    });
+    // The main task has only begun; the one beside it has run since Friday of that week.
+    const main = task('MG-2', new Date().toISOString());
+    open({
+      getScheduleSettings: vi.fn().mockResolvedValue(normalizeScheduleSettings({})), getWorklogsRange: vi.fn().mockResolvedValue([]),
+      getCurrentSession: vi.fn().mockResolvedValue(main), getOpenSessions: vi.fn().mockResolvedValue([main, task('MG-1', on(FRIDAY, 0))])
+    });
+    const dialog = await checkFromTheWeek();
+
+    expect(within(dialog).getAllByText(/^Nothing logged on /)).toHaveLength(4);
+    expect(within(dialog).queryByText('Nothing logged on Friday')).toBeNull();
+  });
+
   it('AClosedWeek_NoChange_SaysSo_ElseListsThem', async () => {
     open({ getWeekChanges: vi.fn().mockResolvedValue([]), getWorklogsRange: vi.fn().mockResolvedValue([WEEK[0]]) });
     const dialog = await checkFromTheWeek();

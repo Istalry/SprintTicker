@@ -798,7 +798,9 @@
       stops nothing. The big card then shows the <strong>Main task</strong>, the one your bar
       and Stream Deck show, and the others are listed under it, under
       <strong>Alongside</strong>:</p>
-      <ul>
+      <p align="center">
+        <img src="images/app-parallel-tasks.png" width="80%" alt="Today with two tasks running: OP-12 in the big card as the main task, and OP-33 under Alongside with its own time, Make main, Pause and Stop">
+      </p><ul>
       <li>Each row has its task, its own time, <strong>Pause</strong> or <strong>Resume</strong>, and <strong>Stop ▾</strong>
       with <strong>Done</strong> and <strong>Discard…</strong>. It acts on that task only.</li>
       <li><strong>Make main</strong> puts a task in the big card. Nothing stops.</li>
@@ -822,7 +824,9 @@
       <p>An AI agent and the <code>sprintticker</code> command do the same: ask for a task
       <strong>alongside</strong> the others, and name the task to stop, pause, resume or mark
       done (<code>sprintticker stop --task MG-12</code>). With several tasks open and none
-      named, nothing changes and the agent is given the list to ask you about.</p>
+      named, nothing changes and the agent is given the list to ask you about.
+      During an interruption, <code>sprintticker stop</code> ends it; a note given with it is
+      not kept, and the answer says so.</p>
       <p>☀️ <strong>The morning card.</strong> The first time you open Today on a working day,
       before anything is timed, it starts with what yesterday left: <strong>Carry on
       with MG-12?</strong> -- the last task you timed, still open and yours, with
@@ -1008,7 +1012,9 @@
       <h5>Which tasks wait</h5>
       <p>With several tasks running, the interruption starts at once and they all
       wait. Today&#39;s card and the mini timer then ask <strong>Which tasks should wait?</strong>:</p>
-      <ul>
+      <p align="center">
+        <img src="images/app-interruption-question.png" width="80%" alt="Today during the interruption Call with Rin: the question Which tasks should wait, with its three answers, and the first of the tasks that wait under it">
+      </p><ul>
       <li><strong>None, run alongside</strong> -- no task pauses. Each keeps its time since the
       interruption began, with no gap.</li>
       <li><strong>Only MG-12 (main)</strong> -- the main task waits and the others run on. If you
@@ -1135,51 +1141,69 @@
       <p align="center">
         <img src="images/app-mini-timer.png" alt="The mini timer: OP-12, Fix the lantern glow at dusk, 01:24:11, with pause, stop, interrupt, switch and close buttons">
       </p><ul>
-      <li>⏯️ <strong>Pause</strong> and <strong>Resume</strong> act on the session as Today does; paused, the
-      row says <strong>❚❚ Paused · MG-12</strong>.</li>
-      <li>⏹️ <strong>Stop</strong> offers the three ways to end it, in the order the bar and the
+      <li><p>⏯️ <strong>Pause</strong> and <strong>Resume</strong> act on the session as Today does; paused, the
+      row says <strong>❚❚ Paused · MG-12</strong>.</p>
+      </li>
+      <li><p>⏹️ <strong>Stop</strong> offers the three ways to end it, in the order the bar and the
       Stream Deck use: <strong>Done</strong> logs the time and marks the task done, <strong>Stop</strong>
       logs it and keeps the task open, and <strong>Discard…</strong> throws the session away
-      after a <strong>Yes</strong>. <strong>×</strong> keeps the session running.</li>
-      <li>⟲ <strong>Previous</strong> goes back to the task you timed before this one, and
-      <strong>⚡3</strong> beside the buttons counts the interruptions waiting to be placed.</li>
-      <li>⚡ <strong>Interrupt</strong> starts a timer at once, as Today&#39;s button does --
+      after a <strong>Yes</strong>. <strong>×</strong> keeps the session running.</p>
+      </li>
+      <li><p>⟲ <strong>Previous</strong> goes back to the task you timed before this one, and
+      <strong>⚡3</strong> beside the buttons counts the interruptions waiting to be placed.</p>
+      </li>
+      <li><p>⚡ <strong>Interrupt</strong> starts a timer at once, as Today&#39;s button does --
       see <a href="#-interrupt-a-timer-at-once">Interrupt</a>. During an interruption the
       row says how many tasks wait, and offers ↳ to choose the task its time
       goes to, ⚡ <strong>Another</strong> and ⏹️ <strong>Stop</strong>, which takes up again the tasks that
       waited. Each task has a row under it, with ▶ to keep it running or ⏸️ to
-      make it wait. Click the interruption&#39;s title to name it.</li>
-      <li>🎛️ <strong>An interruption started from the bar, the Stream Deck or the
+      make it wait. Click the interruption&#39;s title to name it.</p>
+      </li>
+      <li><p>🎛️ <strong>An interruption started from the bar, the Stream Deck or the
       shortcut opens the mini timer</strong>, without taking the focus from what you
       are typing in, unless the window is on screen: &quot;⚡ from the deck · started
       now ▾&quot; sets when it began (2, 5 or 10 minutes ago, taken off the task it
-      interrupted), and its name can wait.</li>
-      <li>☷ <strong>During the stand-up</strong> the row says which task comes back after it,
-      &quot;then back to MG-12, as it was&quot;, with <strong>End stand-up</strong>.</li>
-      <li>👤 A task given to someone else reads <strong>MG-12 · Rin&#39;s now</strong>, in amber; its
-      time is still logged.</li>
-      <li>⇄ <strong>Switch</strong> (▶ <strong>Start…</strong> with nothing running) opens the task picker in
+      interrupted), and its name can wait.</p>
+      </li>
+      <li><p>☷ <strong>During the stand-up</strong> the row says which task comes back after it,
+      &quot;then back to MG-12, as it was&quot;, with <strong>End stand-up</strong>.</p>
+      </li>
+      <li><p>👤 A task given to someone else reads <strong>MG-12 · Rin&#39;s now</strong>, in amber; its
+      time is still logged.</p>
+      </li>
+      <li><p>⇄ <strong>Switch</strong> (▶ <strong>Start…</strong> with nothing running) opens the task picker in
       its own small window, over what you are doing -- the dashboard stays where
-      it is.</li>
-      <li>🧵 <strong>With several tasks at once</strong>, each has a row of its own under the main
+      it is.</p>
+      </li>
+      <li><p>🧵 <strong>With several tasks at once</strong>, each has a row of its own under the main
       one, and the window grows with them: pause or resume, stop (<strong>Done</strong>,
       <strong>Stop</strong>, <strong>Discard…</strong>) and the up arrow, which makes it the main task. Its
       Pause and Stop sit under the main task&#39;s own. Five show,
-      then <strong>Show 2 more</strong>. The picker&#39;s <strong>Start alongside</strong> adds one.</li>
-      <li>↳ <strong>Place…</strong>, while a task of your own runs, puts the session on a task of
-      your provider, as on Today.</li>
-      <li>❓ <strong>A question takes the row</strong> until you answer it, with an amber edge:
+      then <strong>Show 2 more</strong>. The picker&#39;s <strong>Start alongside</strong> adds one. During an
+      interruption, it asks <a href="#which-tasks-wait">which tasks should wait</a> here too.</p>
+      <p align="center">
+        <img src="images/app-mini-timer-parallel.png" alt="The mini timer with two tasks: OP-12, the main one, and OP-33 on a row under it">
+        <img src="images/app-mini-timer-question.png" alt="The mini timer during an interruption, asking which tasks should wait">
+      </p>
+      </li>
+      <li><p>↳ <strong>Place…</strong>, while a task of your own runs, puts the session on a task of
+      your provider, as on Today.</p>
+      </li>
+      <li><p>❓ <strong>A question takes the row</strong> until you answer it, with an amber edge:
       the stand-up (<strong>Skip today</strong>, <strong>Join</strong>), <strong>Back at your desk?</strong> (<strong>Not now</strong>,
       <strong>I worked through it</strong>, <strong>▶ Resume</strong>) and <strong>Back to MG-12? 6 min not timed</strong>
       (<strong>Not now</strong>, <strong>↩ Back, add the 6 min</strong>, <strong>↩ Back</strong>), and, when nothing
       else is asked, a reminder -- see <em>Reminders ask once</em>, under
       <a href="#-settings-my-workday">Settings: My workday</a>. Answered anywhere, it goes
-      everywhere.</li>
-      <li>🖱️ Drag it by any part that is not a button. It reopens where you left it; if
+      everywhere.</p>
+      </li>
+      <li><p>🖱️ Drag it by any part that is not a button. It reopens where you left it; if
       that was on a monitor you have since unplugged, it comes back in the
-      bottom-right corner of the main one.</li>
-      <li>🔁 It reopens at the next launch if it was open when you quit, and stays closed
-      if you closed it.</li>
+      bottom-right corner of the main one.</p>
+      </li>
+      <li><p>🔁 It reopens at the next launch if it was open when you quit, and stays closed
+      if you closed it.</p>
+      </li>
       </ul>
       <p>It counts seconds, which the bar does not: on screen a second costs nothing.</p>
       <h4>📁 Tasks</h4>
@@ -5000,7 +5024,7 @@
       <tr>
       <td align="left"><code>stop</code></td>
       <td align="left"><code>note</code> (optional): the entry&#39;s note; <code>task</code></td>
-      <td align="left">Stops and logs, held ten seconds for the user&#39;s Undo; during an interruption, ends it and takes the held tasks up again</td>
+      <td align="left">Stops and logs, held ten seconds for the user&#39;s Undo; during an interruption, ends it and takes the held tasks up again, and says that a <code>note</code> was not kept</td>
       </tr>
       <tr>
       <td align="left"><code>done</code></td>

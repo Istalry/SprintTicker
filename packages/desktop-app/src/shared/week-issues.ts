@@ -60,8 +60,8 @@ export interface WeekCheckInput {
   toPlace: readonly FragmentToPlace[];
   /** The working hours; null leaves the gaps out. */
   schedule: ScheduleSettingsDTO | null;
-  /** The session running now, covered rather than untracked. */
-  running: Span | null;
+  /** What is timed now (`openSpans`), covered rather than untracked. */
+  running: readonly Span[];
   /** Changes made after the week closed, or null for a week still open. */
   changes: readonly WeekChangeDTO[] | null;
   nowMs: number;
@@ -158,7 +158,7 @@ export function checkWeek(input: WeekCheckInput): WeekCheck {
         ...week.filter(e => dayOf(e.startedAtUtc) === dateKey).map(spanOf),
         ...fragments.filter(f => dayOf(f.startedAtUtc) === dateKey)
           .map(f => ({ startMs: Date.parse(f.startedAtUtc), endMs: Date.parse(f.endedAtUtc) })),
-        ...(input.running ? [input.running] : [])
+        ...input.running
       ];
       const gaps = dayGaps(window, covered, input.nowMs);
       if (gaps.length === 0) continue;

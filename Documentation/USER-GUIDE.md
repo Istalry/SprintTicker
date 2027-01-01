@@ -244,6 +244,10 @@ stops nothing. The big card then shows the **Main task**, the one your bar
 and Stream Deck show, and the others are listed under it, under
 **Alongside**:
 
+<p align="center">
+  <img src="../docs/images/app-parallel-tasks.png" width="80%" alt="Today with two tasks running: OP-12 in the big card as the main task, and OP-33 under Alongside with its own time, Make main, Pause and Stop">
+</p>
+
 - Each row has its task, its own time, **Pause** or **Resume**, and **Stop ▾**
   with **Done** and **Discard…**. It acts on that task only.
 - **Make main** puts a task in the big card. Nothing stops.
@@ -270,6 +274,8 @@ An AI agent and the `sprintticker` command do the same: ask for a task
 **alongside** the others, and name the task to stop, pause, resume or mark
 done (`sprintticker stop --task MG-12`). With several tasks open and none
 named, nothing changes and the agent is given the list to ask you about.
+During an interruption, `sprintticker stop` ends it; a note given with it is
+not kept, and the answer says so.
 
 ☀️ **The morning card.** The first time you open Today on a working day,
 before anything is timed, it starts with what yesterday left: **Carry on
@@ -475,6 +481,10 @@ While it runs, the session card says which task waits, and offers:
 With several tasks running, the interruption starts at once and they all
 wait. Today's card and the mini timer then ask **Which tasks should wait?**:
 
+<p align="center">
+  <img src="../docs/images/app-interruption-question.png" width="80%" alt="Today during the interruption Call with Rin: the question Which tasks should wait, with its three answers, and the first of the tasks that wait under it">
+</p>
+
 - **None, run alongside** -- no task pauses. Each keeps its time since the
   interruption began, with no gap.
 - **Only MG-12 (main)** -- the main task waits and the others run on. If you
@@ -623,7 +633,14 @@ Timer** in the header or **Mini timer** in the tray menu.
   one, and the window grows with them: pause or resume, stop (**Done**,
   **Stop**, **Discard…**) and the up arrow, which makes it the main task. Its
   Pause and Stop sit under the main task's own. Five show,
-  then **Show 2 more**. The picker's **Start alongside** adds one.
+  then **Show 2 more**. The picker's **Start alongside** adds one. During an
+  interruption, it asks [which tasks should wait](#which-tasks-wait) here too.
+
+  <p align="center">
+    <img src="../docs/images/app-mini-timer-parallel.png" alt="The mini timer with two tasks: OP-12, the main one, and OP-33 on a row under it">
+    <img src="../docs/images/app-mini-timer-question.png" alt="The mini timer during an interruption, asking which tasks should wait">
+  </p>
+
 - ↳ **Place…**, while a task of your own runs, puts the session on a task of
   your provider, as on Today.
 - ❓ **A question takes the row** until you answer it, with an amber edge:

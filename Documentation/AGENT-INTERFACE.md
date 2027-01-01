@@ -146,7 +146,8 @@ Undo bar shows in the app.
   task, or during an interruption, no name is needed. A named task is acted
   on alone, and a name that is not open is refused.
 - **`task` is given by its name only** (`named` in `AGENT_COMMANDS`): the
-  loose words after `stop` are its note.
+  loose words after `stop` are its note. An interruption has no note, so a
+  stop that ends one says the words were not kept.
 - **An older client keeps working.** The protocol is still 1: the new fields
   are additions, and `running` is still what a command without a name acts
   on. With several tasks open, an older client prints the refusal above.

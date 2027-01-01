@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useModal } from '../hooks/useModal';
 import type { ScheduleSettingsDTO, WeekChangeDTO, WorklogDTO } from '../../shared/dtos';
 import { addLocalDays, localDateKey } from '../../shared/local-date';
+import { openSpans } from '../../shared/open-tasks';
 import { checkWeek, describeWeekCheck, WeekIssue } from '../../shared/week-issues';
 import type { Span } from '../../shared/day-gaps';
 import { ranTogether, timeOnTasksSeconds, workTimeSeconds } from '../../shared/worked-time';
@@ -17,7 +18,7 @@ interface WeekRead {
   revision: number;
   entries: WorklogDTO[];
   schedule: ScheduleSettingsDTO | null;
-  running: Span | null;
+  running: Span[];
   changes: WeekChangeDTO[] | null;
   lastWeekClosed: string | null;
   readAtMs: number;
@@ -25,17 +26,17 @@ interface WeekRead {
 
 async function readWeek(monday: string, revision: number): Promise<WeekRead> {
   const api = window.electronAPI;
-  const [entries, schedule, session, changes, lastWeekClosed] = await Promise.all([
+  const [entries, schedule, session, open, changes, lastWeekClosed] = await Promise.all([
     api.getWorklogsRange(monday, addLocalDays(monday, 6)),
     // A part that cannot be read leaves its item out rather than the whole check.
     api.getScheduleSettings().catch(() => null),
     api.getCurrentSession().catch(() => null),
+    api.getOpenSessions().catch(() => []),
     api.getWeekChanges(monday).catch(() => null),
     api.getLastWeekClosed().catch(() => null)
   ]);
   const readAtMs = Date.now();
-  const running = session ? { startMs: Date.parse(session.startTimeUtc), endMs: readAtMs } : null;
-  return { monday, revision, entries, schedule, running, changes, lastWeekClosed, readAtMs };
+  return { monday, revision, entries, schedule, running: openSpans(session, open, readAtMs), changes, lastWeekClosed, readAtMs };
 }
 
 export interface CheckWeekDialogProps {

@@ -1,3 +1,4 @@
+import type { Span } from './day-gaps';
 import type { ActiveSessionDTO } from './dtos';
 import { isAdHocSession } from './interruption';
 import type { OwnWork } from './own-work';
@@ -50,6 +51,23 @@ export function openTasksBeside(shown: ActiveSessionDTO | null, open: readonly A
   if (!shown) return [];
   if (shown.interruption) return open.filter(session => session.status === 'TRACKING');
   return runningFirst(open.filter(session => session.sessionId !== shown.sessionId));
+}
+
+/**
+ * The time every open task covers, and the interruption that runs: none of it
+ * is a gap in the day. All of them, the ones an interruption holds too: read
+ * from the one shown alone, a morning timed on the task beside it was "not
+ * timed". A task beside ends at its pause.
+ */
+export function openSpans(shown: ActiveSessionDTO | null, open: readonly ActiveSessionDTO[], nowMs: number): Span[] {
+  const beside = open.filter(session => session.sessionId !== shown?.sessionId);
+  return [
+    ...(shown ? [{ startMs: Date.parse(shown.startTimeUtc), endMs: nowMs }] : []),
+    ...beside.map(session => ({
+      startMs: Date.parse(session.startTimeUtc),
+      endMs: session.status === 'PAUSED' && session.lastPauseStartUtc ? Date.parse(session.lastPauseStartUtc) : nowMs
+    }))
+  ];
 }
 
 /** An open task during an interruption: held by it, kept running, or paused by the user before it. */

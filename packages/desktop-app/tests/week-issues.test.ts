@@ -26,7 +26,7 @@ const fullDay = (day: number, key = 'PF-31') => [entry(`${day}a`, key, day, 9, 0
 const FULL_WEEK = [2, 3, 4, 5, 6].flatMap(day => fullDay(day));
 
 const input = (over: Partial<WeekCheckInput> = {}): WeekCheckInput => ({
-  dayKeys: DAYS, entries: FULL_WEEK, toPlace: [], schedule: SCHEDULE, running: null, changes: null,
+  dayKeys: DAYS, entries: FULL_WEEK, toPlace: [], schedule: SCHEDULE, running: [], changes: null,
   nowMs: at(9, 9).getTime(), providerName: 'Jira', dayName, clock, ...over
 });
 
@@ -110,7 +110,7 @@ describe('checkWeek', () => {
     const check = checkWeek(input({
       entries,
       nowMs: at(5, 17).getTime(),
-      running: { startMs: at(5, 13).getTime(), endMs: at(5, 16, 30).getTime() },
+      running: [{ startMs: at(5, 13).getTime(), endMs: at(5, 16, 30).getTime() }],
       toPlace: [{ id: 'f', title: 'Call', startedAtUtc: iso(5, 16, 30), endedAtUtc: iso(5, 17), durationSeconds: 1800, interruptedTaskKey: null }]
     }));
 

@@ -14,6 +14,7 @@ import { openWorkOf, ranTogether, timeOnTasksSeconds, WorkedEntry, workTimeSecon
 import { twoTotals, WORK_TIME } from '../../shared/words';
 import { buildWeekSheet, WEEK_NO_PROJECT } from '../../shared/week-sheet';
 import { checkWeek, describeWeekCheck } from '../../shared/week-issues';
+import { openSpans } from '../../shared/open-tasks';
 import { weekStartKey } from '../../shared/working-days';
 import { SYNC_STATE_WORDS } from '../../shared/sync-state-words';
 import { matchesSearch } from '../../shared/task-picker';
@@ -285,7 +286,6 @@ export class AgentService {
     const monday = this.resolveWeek(name);
     const dayKeys = weekDays(monday);
     const entries = this._sources.worklogsBetween(monday, dayKeys[6]);
-    const session = this._sources.session();
     const nowMs = this._now().getTime();
     const provider = this._sources.providerName();
     // As Check my week reads it: a part that cannot be read leaves its item
@@ -295,7 +295,7 @@ export class AgentService {
       entries,
       toPlace: this._sources.toPlace(),
       schedule: this.tryRead(() => this._sources.schedule(), null),
-      running: session ? { startMs: Date.parse(session.startTimeUtc), endMs: nowMs } : null,
+      running: openSpans(this._sources.session(), this._sources.openSessions(), nowMs),
       changes: this.tryRead(() => this._sources.weekChanges(monday), null),
       nowMs,
       providerName: provider,
@@ -418,8 +418,11 @@ export class AgentService {
     const interruption = session.interruption;
     const result = this.actions().ending.complete(note, false, sessionId);
     if (!result.success) throw new AgentRefusal('refused', 'SprintTicker did not stop it.');
+    // Its words are its name, given in the window; lost in silence, the
+    // caller would take the note for kept.
+    const noteLost = note ? ' The note was not kept: an interruption has none. Name it in SprintTicker.' : '';
     const text = interruption
-      ? `Ended the interruption "${interruption.title}" after ${formatHoursAndMinutes(session.elapsedSeconds)}: it waits to be placed. ${this.describeNow()}`
+      ? `Ended the interruption "${interruption.title}" after ${formatHoursAndMinutes(session.elapsedSeconds)}: it waits to be placed.${noteLost} ${this.describeNow()}`
       : `Stopped ${session.taskKey} ${session.taskTitle}: ${formatHoursAndMinutes(result.loggedSeconds)} logged. `
         + `The user can undo it in SprintTicker for ten seconds; after that it is sent.${this.stillOpen()}`;
     return this.answer(text, { stopped: sessionData(session), logged: duration(result.loggedSeconds), ...this.nowData() });
