@@ -1,9 +1,7 @@
-import { ActiveSessionDTO, ArgumentNullException, ProjectDTO, ScheduleSettingsDTO, TaskDTO, WeekChangeDTO, WorklogDTO } from '../../shared/dtos';
+import { ActiveSessionDTO, ArgumentException, ArgumentNullException, ProjectDTO, TaskDTO, WorklogDTO } from '../../shared/dtos';
 import {
   AGENT_PROTOCOL_VERSION,
   AgentAnswer,
-  AgentDuration,
-  AgentErrorCode,
   AgentRequest,
   agentCommand
 } from '../../shared/agent-protocol';
@@ -18,66 +16,27 @@ import { openSpans } from '../../shared/open-tasks';
 import { weekStartKey } from '../../shared/working-days';
 import { SYNC_STATE_WORDS } from '../../shared/sync-state-words';
 import { matchesSearch } from '../../shared/task-picker';
-import { END_THE_INTERRUPTION_FIRST, InterruptionToPlaceDTO, taskToGoBackTo } from '../../shared/interruption';
+import { END_THE_INTERRUPTION_FIRST, taskToGoBackTo } from '../../shared/interruption';
 import { finishNeedsConfirmation } from '../../shared/task-left';
 import { ADHOC_PROJECT_ID } from '../../shared/adhoc-project';
 import { OWN_PROJECT_PROVIDER_ID } from '../../shared/local-provider';
+import { checkOwnWork, OWN_WORK_FIELD_MAX } from '../../shared/own-work';
+import {
+  afterUndo, AgentActions, AgentContext, AgentReadSources, AgentRefusal, ASK_THEN_CONFIRM, clock, codeOf, duration, localIso, need, plural, UNDO_ONLY
+} from './agent-context';
+import { AgentCorrections } from './agent-corrections';
+import { AgentDay } from './agent-day';
+import { AgentInterruptions, describeWaiting } from './agent-interruptions';
 
-/** An answer the agent cannot have: its code says why, its message what to do. */
-export class AgentRefusal extends Error {
-  constructor(public readonly code: AgentErrorCode, message: string) {
-    super(message);
-    this.name = 'AgentRefusal';
-  }
-}
-
-/** What the agent's answers read: what the window reads, through main's own readers. */
-export interface AgentReadSources {
-  session(): ActiveSessionDTO | null;
-  /** Every task open, the main one first; during an interruption, those beside it. */
-  openSessions(): ActiveSessionDTO[];
-  worklogsOn(dateKey: string): WorklogDTO[];
-  worklogsBetween(fromKey: string, toKey: string): WorklogDTO[];
-  toPlace(): InterruptionToPlaceDTO[];
-  /** The working hours, for Check my week's gaps; null leaves them out. */
-  schedule(): ScheduleSettingsDTO | null;
-  /** Changes made after the week of `monday` closed; null for a week still open. */
-  weekChanges(monday: string): WeekChangeDTO[] | null;
-  /** The active provider's name, as the window says it: "Jira". */
-  providerName(): string;
-  isWorkingDay(dateKey: string): boolean;
-  /** Every task the lists hold, and the user's own work. */
-  listedTasks(): TaskDTO[];
-  ownTasks(): TaskDTO[];
-  projects(): ProjectDTO[];
-  now?(): Date;
-}
-
-/**
- * What the agent's writes call: the commands a click, a bar press or a deck
- * key reach, never a rule of the agent's own (AGENT-INTERFACE.md §6).
- */
-export interface AgentActions {
-  /** `engine.startTask`: a switch when a task runs, as the window's picker. */
-  startTask(taskId: string, title: string): void;
-  /** Starts it and stops nothing; one already open goes on, as the main task. */
-  startAlongside(taskId: string): void;
-  isInterrupted(): boolean;
-  /**
-   * The window's Stop and Done, with Undo: `SessionEnding.complete`. Named
-   * here rather than imported so the agent's client, whose tests load this
-   * file, does not type-check the engine and the driver behind it.
-   */
-  ending: { complete(comment?: string, markDone?: boolean, sessionId?: string): { success: boolean; loggedSeconds: number } };
-  /** Without a session, the pause button's; with one, that task alone. */
-  pause(sessionId?: string): void;
-  resume(sessionId?: string): void;
-}
+export { AgentRefusal, localIso };
+export type { AgentActions, AgentDesk, AgentReadSources } from './agent-context';
 
 /** How far back "last-working-day" looks before giving up: a fortnight off. */
 const WORKING_DAY_LOOKBACK = 14;
 /** Tasks a search names before "and N more": enough to choose from, short enough to read. */
 const SEARCH_SHOWN = 15;
+/** What `ArgumentException` adds for a developer, and a reader of the answer has no use for. */
+const PARAMETER_SUFFIX = / \(Parameter '[^']*'\)$/;
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -92,18 +51,44 @@ const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
  */
 export class AgentService {
   private readonly _now: () => Date;
+  private readonly _interruptions: AgentInterruptions;
+  private readonly _corrections: AgentCorrections;
+  private readonly _day: AgentDay;
 
   constructor(private readonly _sources: AgentReadSources, private readonly _actions: AgentActions | null = null) {
     if (!_sources) throw new ArgumentNullException('sources');
     this._now = _sources.now ?? (() => new Date());
+    const context: AgentContext = {
+      sources: _sources,
+      actions: () => this.actions(),
+      answer: (text, data) => this.answer(text, data),
+      describeNow: () => this.describeNow(),
+      nowData: () => this.nowData(),
+      openTask: name => this.target(name).session,
+      findTask: name => this.findTask(name),
+      resolveDay: name => this.resolveDay(name)
+    };
+    this._interruptions = new AgentInterruptions(context);
+    this._corrections = new AgentCorrections(context);
+    this._day = new AgentDay(context);
   }
 
   /**
    * Runs the command named `name` with `request`'s parameters.
    *
-   * @throws AgentRefusal for an unknown command or a parameter it cannot read.
+   * @throws AgentRefusal for an unknown command, a parameter it cannot read,
+   * or what the app refuses: its reason is the answer, never "it failed".
    */
   public run(name: string, request: AgentRequest = {}): AgentAnswer {
+    try {
+      return this.dispatch(name, request);
+    } catch (err) {
+      if (err instanceof ArgumentException) throw new AgentRefusal('refused', err.message.replace(PARAMETER_SUFFIX, ''));
+      throw err;
+    }
+  }
+
+  private dispatch(name: string, request: AgentRequest): AgentAnswer {
     const command = agentCommand(name);
     if (!command) throw new AgentRefusal('not-found', `No command "${name}".`);
     const text = (key: string): string | undefined => {
@@ -124,9 +109,14 @@ export class AgentService {
       if (!name && request.task !== undefined && request.task !== null) throw new AgentRefusal('invalid-request', '--task needs a task: its key, or its id.');
       return name;
     };
+    const interruption = (): string | undefined => {
+      const code = text('interruption');
+      if (!code && request.interruption !== undefined && request.interruption !== null) throw new AgentRefusal('invalid-request', '--interruption needs a code, from to-place.');
+      return code;
+    };
     switch (command.name) {
       case 'now': return this.now();
-      case 'day': return this.day(text('day'));
+      case 'day': return this.day(text('day'), flag('codes'));
       case 'week': return this.week(text('week'));
       case 'check': return this.check(text('week'));
       case 'to-place': return this.toPlace();
@@ -136,6 +126,33 @@ export class AgentService {
       case 'done': return this.done(request.confirmed === true, openTask());
       case 'pause': return this.pause(openTask());
       case 'resume': return this.resume(openTask());
+      case 'main': return this.main(text('task'));
+      case 'start-own': return this.startOwn(text('name'), text('project'), text('note'));
+      case 'discard': {
+        const code = interruption();
+        if (code) return this._interruptions.discard(code, flag('confirmed'));
+        return this.discard(flag('confirmed'), openTask());
+      }
+      case 'interrupt': return this._interruptions.start(text('name'));
+      case 'name': return this._interruptions.rename(text('name'), interruption());
+      case 'keeps': return this._interruptions.setWaits(text('task'), false);
+      case 'waits': return this._interruptions.setWaits(text('task'), true);
+      case 'place': return this._interruptions.place(text('task'), interruption(), flag('confirmed'));
+      case 'add-time':
+        return this._corrections.add(text('task'), text('day'), { from: text('from'), to: text('to'), note: text('note') }, flag('confirmed'));
+      case 'correct':
+        return this._corrections.correct(text('code'), { from: text('from'), to: text('to'), note: text('note') }, flag('confirmed'));
+      case 'move': return this._corrections.move(text('code'), text('task'), flag('confirmed'));
+      case 'split': return this._corrections.split(text('code'), text('at'), text('task'), flag('confirmed'));
+      case 'delete': return this._corrections.remove(text('code'), flag('confirmed'));
+      case 'lunch': return this._day.lunch();
+      case 'away': return this._day.away();
+      case 'back': return this._day.back();
+      case 'stand-up': return this._day.joinStandup();
+      case 'end-day': return this._day.endDay(flag('confirmed'));
+      case 'send-again': return this._day.sendAgain();
+      case 'keep-off': return this._interruptions.keepOff(interruption());
+      case 'undo': return this.undo();
       default: throw new AgentRefusal('not-found', `No command "${name}".`);
     }
   }
@@ -176,7 +193,8 @@ export class AgentService {
 
   // ---- day
 
-  private day(name: string | undefined): AgentAnswer {
+  /** `codes` adds to each entry the code that names it, for a correction; left out, the answer is easier to read. */
+  private day(name: string | undefined, codes = false): AgentAnswer {
     const dateKey = this.resolveDay(name ?? 'today');
     const entries = [...this._sources.worklogsOn(dateKey)].sort((a, b) => a.startedAtUtc.localeCompare(b.startedAtUtc));
     const summary = summarizeDay(entries);
@@ -195,7 +213,7 @@ export class AgentService {
       lines.push('', 'By task:');
       for (const share of summary.tasks) lines.push(`- ${share.key} ${share.title}: ${formatHoursAndMinutes(share.seconds)}`);
       lines.push('', 'Entries, in the order worked:');
-      for (const entry of entries) lines.push(`- ${describeEntry(entry)}`);
+      for (const entry of entries) lines.push(`- ${describeEntry(entry)}${codes ? ` [code ${codeOf(entry.id)}]` : ''}`);
     }
     if (session) lines.push('', `Running now, not in the total: ${this.describeNow()}`);
     if (withRunning) lines.push('', `With what runs now, today is ${withRunning.text}.`);
@@ -208,7 +226,7 @@ export class AgentService {
       onTasks: two ? duration(two.onTasksSeconds) : null,
       sends,
       tasks: summary.tasks.map(share => ({ key: share.key, title: share.title, ...duration(share.seconds) })),
-      entries: entries.map(entryData),
+      entries: entries.map(entry => ({ ...(codes ? { code: codeOf(entry.id) } : {}), ...entryData(entry) })),
       ...(session ? this.nowData() : { running: null, openTasks: [] }),
       withRunning: withRunning ? { total: duration(withRunning.seconds), onTasks: withRunning.onTasksSeconds === null ? null : duration(withRunning.onTasksSeconds) } : null
     });
@@ -325,13 +343,11 @@ export class AgentService {
     const lines = [waiting.length === 0
       ? 'No interruption waits to be placed.'
       : `${plural(waiting.length, 'interruption waits', 'interruptions wait')} to be placed: ${formatHoursAndMinutes(total)}.`];
-    for (const item of waiting) {
-      lines.push(`- ${dayAndClock(item.startedAtUtc)}-${clock(new Date(item.endedAtUtc))} ${formatHoursAndMinutes(item.durationSeconds)} ${item.title}`
-        + `${item.interruptedTaskKey ? ` (during ${item.interruptedTaskKey})` : ''}`);
-    }
+    for (const item of waiting) lines.push(describeWaiting(item));
     return this.answer(lines.join('\n'), {
       total: duration(total),
       interruptions: waiting.map(item => ({
+        code: codeOf(item.id),
         title: item.title,
         named: item.name !== null,
         start: localIso(new Date(item.startedAtUtc)),
@@ -396,7 +412,6 @@ export class AgentService {
     // As the window, the picker and the deck (2026-11-12): an interruption ends first.
     if (actions.isInterrupted()) throw new AgentRefusal('refused', END_THE_INTERRUPTION_FIRST);
     const task = this.findTask(taskName);
-    const before = this._sources.session();
     if (alongside) {
       const open = this._sources.openSessions().find(session => session.taskId === task.id);
       actions.startAlongside(task.id);
@@ -405,17 +420,74 @@ export class AgentService {
         : '';
       return this.answer(`${already}${this.describeNow()}`, { stopped: null, ...this.nowData() });
     }
-    if (before?.taskId === task.id) {
+    return this.switchTo(task, () => actions.startTask(task.id, task.title));
+  }
+
+  /** A start that stops the main task, which the answer says; nothing at all when it is that task already. */
+  private switchTo(task: TaskDTO | null, start: () => void): AgentAnswer {
+    const before = this._sources.session();
+    if (task && before?.taskId === task.id) {
       return this.answer(`${task.key} ${task.title} is already being timed. ${this.describeNow()}`, this.nowData());
     }
-    actions.startTask(task.id, task.title);
+    start();
     const switched = before ? `Stopped ${before.taskKey} ${before.taskTitle} after ${formatHoursAndMinutes(before.elapsedSeconds)}, logged. ` : '';
     return this.answer(`${switched}${this.describeNow()}`, { stopped: before ? sessionData(before) : null, ...this.nowData() });
+  }
+
+  /** Work of the user's own: refused as any start is during an interruption. */
+  private startOwn(title: string | undefined, project: string | undefined, note: string | undefined): AgentAnswer {
+    const work = checkOwnWork({ title, project, note });
+    if (!work) {
+      throw new AgentRefusal('invalid-request', `Work of your own needs a name. The name, the project and the note are ${OWN_WORK_FIELD_MAX} characters each at most.`);
+    }
+    const actions = this.actions();
+    if (actions.isInterrupted()) throw new AgentRefusal('refused', END_THE_INTERRUPTION_FIRST);
+    return this.switchTo(actions.findOwn(work), () => actions.startOwn(work));
+  }
+
+  private main(taskName: string | undefined): AgentAnswer {
+    if (!taskName) throw new AgentRefusal('invalid-request', 'Name the open task to make the main one: its key, or its id.');
+    const actions = this.actions();
+    if (actions.isInterrupted()) throw new AgentRefusal('refused', END_THE_INTERRUPTION_FIRST);
+    const { session } = this.target(taskName);
+    actions.makeMain(session.sessionId);
+    return this.answer(`${session.taskKey} ${session.taskTitle} is the main task. ${this.describeNow()}`, this.nowData());
+  }
+
+  /** Never one that waits to be placed: without a name it is what is timed now, and that alone. */
+  private discard(confirmed: boolean, taskName: string | undefined): AgentAnswer {
+    const { session, sessionId } = this.target(taskName);
+    const what = session.interruption ? `the interruption "${session.interruption.title}"` : `${session.taskKey} ${session.taskTitle}`;
+    if (!confirmed) {
+      throw new AgentRefusal('needs-confirmation',
+        `Discarding ${what} loses ${formatHoursAndMinutes(session.elapsedSeconds)}: it is logged nowhere. ${ASK_THEN_CONFIRM}`);
+    }
+    const result = this.actions().ending.discard(sessionId);
+    if (!result.success) throw new AgentRefusal('refused', 'SprintTicker did not discard it.');
+    return this.answer(
+      `Discarded ${what}: ${formatHoursAndMinutes(result.discardedSeconds)}, logged nowhere. `
+        + `${UNDO_ONLY} ${this.describeNow()}`,
+      { discarded: sessionData(session), lost: duration(result.discardedSeconds), ...this.nowData() }
+    );
+  }
+
+  private undo(): AgentAnswer {
+    const undo = need(this.actions().undo);
+    const last = undo.current();
+    if (!last) {
+      throw new AgentRefusal('refused', `There is nothing to take back: an action can be undone for ten seconds, once. ${this.describeNow()}`);
+    }
+    if (!undo.run()) throw new AgentRefusal('refused', `"${last.label}" could not be taken back: it stands. ${this.describeNow()}`);
+    return this.answer(`Taken back: ${last.label}. ${this.describeNow()}`, { undone: last.label, ...this.nowData() });
   }
 
   private stop(note: string | undefined, taskName: string | undefined): AgentAnswer {
     const { session, sessionId } = this.target(taskName);
     const interruption = session.interruption;
+    // Read before: the stand-up's end starts them only after this answer.
+    const standup = this.actions().day?.standupReturns() ?? [];
+    const returning = session.sessionId === this._sources.session()?.sessionId && standup.length > 0
+      ? ` Starting again now: ${standup.join(', ')}.` : '';
     const result = this.actions().ending.complete(note, false, sessionId);
     if (!result.success) throw new AgentRefusal('refused', 'SprintTicker did not stop it.');
     // Its words are its name, given in the window; lost in silence, the
@@ -424,7 +496,7 @@ export class AgentService {
     const text = interruption
       ? `Ended the interruption "${interruption.title}" after ${formatHoursAndMinutes(session.elapsedSeconds)}: it waits to be placed.${noteLost} ${this.describeNow()}`
       : `Stopped ${session.taskKey} ${session.taskTitle}: ${formatHoursAndMinutes(result.loggedSeconds)} logged. `
-        + `The user can undo it in SprintTicker for ten seconds; after that it is sent.${this.stillOpen()}`;
+        + `${afterUndo(this.actions())}${returning}${this.stillOpen()}`;
     return this.answer(text, { stopped: sessionData(session), logged: duration(result.loggedSeconds), ...this.nowData() });
   }
 
@@ -540,14 +612,6 @@ export class AgentService {
 
 const weekDays = (monday: string): string[] => Array.from({ length: 7 }, (_, i) => addLocalDays(monday, i));
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
-function duration(seconds: number): AgentDuration {
-  return { seconds, text: formatHoursAndMinutes(seconds) };
-}
-
 /**
  * The work time beside the time on tasks, in the window's words, when tasks
  * ran together on purpose; null when one figure says it all.
@@ -558,31 +622,9 @@ function bothTotals(workSeconds: number, entries: readonly (WorkedEntry & { alon
   return two && { text: `${two.work} ${WORK_TIME} and ${two.onTasks} on tasks`, note: two.note, onTasksSeconds };
 }
 
-function pad(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
-/** `14:05`, local. */
-function clock(date: Date): string {
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-/** `2026-11-12T14:05:00+01:00`: local, with its offset (AGENT-INTERFACE.md §4). */
-export function localIso(date: Date): string {
-  const offset = -date.getTimezoneOffset();
-  const sign = offset >= 0 ? '+' : '-';
-  const abs = Math.abs(offset);
-  return `${localDateKey(date)}T${clock(date)}:${pad(date.getSeconds())}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
-}
-
 function weekdayName(dateKey: string): string {
   const [year, month, day] = dateKey.split('-').map(Number);
   return new Date(year, month - 1, day).toLocaleDateString('en-US', { weekday: 'long' });
-}
-
-function dayAndClock(utc: string): string {
-  const date = new Date(utc);
-  return `${localDateKey(date)} ${clock(date)}`;
 }
 
 function describeEntry(entry: WorklogDTO): string {

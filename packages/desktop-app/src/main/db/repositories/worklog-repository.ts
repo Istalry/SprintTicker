@@ -513,6 +513,21 @@ export class WorklogRepository {
   }
 
   /**
+   * The worklogs whose id is `part`, or whose id's random end begins with it
+   * (`createId`): what an AI agent names an entry by. Only letters and
+   * digits are looked for, so nothing typed is read as a pattern.
+   */
+  public findWorklogsByIdPart(part: string): WorklogRecord[] {
+    if (!part) return [];
+    const pattern = /^[0-9a-z]+$/i.test(part) ? `%\\_${part.toLowerCase()}%` : null;
+    const rows = this.dbConn
+      .getDb()
+      .prepare<[string, string | null], WorklogRow>(`${SELECT_WORKLOGS} WHERE w.id = ? OR w.id LIKE ? ESCAPE '\\'`)
+      .all(part, pattern);
+    return rows.map(toRecord);
+  }
+
+  /**
    * Rewrites a worklog's duration, start and comment, and keeps the pauses
    * the correction left inside it. True when there was one to rewrite.
    */

@@ -740,8 +740,9 @@
       the page says so. Without a bar, only the bar remote is there.</p>
       <p>🤖 <strong>AI agents</strong>, in <strong>Data</strong>, lets Claude Code or Claude desktop ask
       SprintTicker what you worked on -- &quot;what did I do yesterday?&quot;, &quot;how much
-      went on MG-12 last week?&quot;, &quot;is anything left to place?&quot; -- and start, stop,
-      pause or resume a task, or mark one done, when you ask it to. It is off
+      went on MG-12 last week?&quot;, &quot;is anything left to place?&quot; -- and act when you
+      ask it to: start, stop or pause a task, start an interruption and place it,
+      add or correct time, go to lunch, end your day. It is off
       until you turn it on. Turned on, it shows:</p>
       <ul>
       <li><strong>Token</strong>, which an agent needs. <strong>Make a new one</strong> stops every agent
@@ -758,8 +759,9 @@
       it asks the running app: with SprintTicker closed, the agent is told so.</p>
       <p>What the agent reads -- task keys and titles, your entries and their notes
       -- goes to the AI with your conversation. A stop it makes shows the Undo
-      bar here like one you make, for ten seconds before anything is sent, and
-      it marks a task done only after asking you. The portable build cannot give
+      bar here like one you make, for ten seconds before anything is sent. It asks
+      you before it marks a task done, discards or deletes time, ends your day,
+      or changes a week you closed. It can never shut your computer down. The portable build cannot give
       an agent the command, since it runs from a folder that is gone once it
       closes: install SprintTicker for it.</p>
       <p>🧹 <strong>Erase everything on this computer</strong>, in <strong>Data</strong>, deletes your tasks,
@@ -4993,7 +4995,7 @@
       </tr>
       <tr>
       <td align="left"><code>day</code></td>
-      <td align="left"><code>day</code>: <code>today</code> (default), <code>yesterday</code>, <code>last-working-day</code> or <code>YYYY-MM-DD</code></td>
+      <td align="left"><code>day</code>: <code>today</code> (default), <code>yesterday</code>, <code>last-working-day</code> or <code>YYYY-MM-DD</code>; <code>codes</code>: true to name each entry</td>
       <td align="left">The day&#39;s entries in the order worked, the total, each task&#39;s share, where the sends stand. When tasks ran together, <code>total</code> is the work time and <code>onTasks</code> every task&#39;s own, else null; <code>withRunning</code> has both with the tasks running now, when several are open</td>
       </tr>
       <tr>
@@ -5009,7 +5011,7 @@
       <tr>
       <td align="left"><code>to-place</code></td>
       <td align="left">--</td>
-      <td align="left">Interruptions waiting to be placed</td>
+      <td align="left">Interruptions waiting to be placed, each with its <code>code</code></td>
       </tr>
       <tr>
       <td align="left"><code>tasks</code></td>
@@ -5036,11 +5038,105 @@
       <td align="left"><code>task</code></td>
       <td align="left">The pause button</td>
       </tr>
+      <tr>
+      <td align="left"><code>main</code></td>
+      <td align="left"><code>task</code></td>
+      <td align="left">Makes an open task the main one</td>
+      </tr>
+      <tr>
+      <td align="left"><code>start-own</code></td>
+      <td align="left"><code>name</code>; <code>project</code>, <code>note</code> (optional)</td>
+      <td align="left">Starts work of the user&#39;s own; the main task is stopped and logged, as with <code>start</code></td>
+      </tr>
+      <tr>
+      <td align="left"><code>discard</code></td>
+      <td align="left"><code>confirmed</code>; <code>task</code>, or <code>interruption</code>: the code of one that waits</td>
+      <td align="left">Throws the time away, with Undo</td>
+      </tr>
+      <tr>
+      <td align="left"><code>undo</code></td>
+      <td align="left">--</td>
+      <td align="left">Takes back the last action, within ten seconds; names it</td>
+      </tr>
+      <tr>
+      <td align="left"><code>interrupt</code></td>
+      <td align="left"><code>name</code> (optional)</td>
+      <td align="left">Starts an interruption. Refused while another runs</td>
+      </tr>
+      <tr>
+      <td align="left"><code>name</code></td>
+      <td align="left"><code>name</code>; <code>interruption</code></td>
+      <td align="left">Names the one that runs, or one that waits</td>
+      </tr>
+      <tr>
+      <td align="left"><code>keeps</code>, <code>waits</code></td>
+      <td align="left"><code>task</code></td>
+      <td align="left">During an interruption: this task runs through it from its beginning, or waits</td>
+      </tr>
+      <tr>
+      <td align="left"><code>place</code></td>
+      <td align="left"><code>task</code>; <code>interruption</code>; <code>confirmed</code></td>
+      <td align="left">Logs an interruption on a task, with Undo. Refused on a task that ran through it</td>
+      </tr>
+      <tr>
+      <td align="left"><code>keep-off</code></td>
+      <td align="left"><code>interruption</code></td>
+      <td align="left">Keeps it here, never sent. No Undo</td>
+      </tr>
+      <tr>
+      <td align="left"><code>add-time</code></td>
+      <td align="left"><code>task</code>, <code>from</code>, <code>to</code> (<code>09:30</code>); <code>day</code>, <code>note</code>, <code>confirmed</code></td>
+      <td align="left">Adds an entry, with Undo</td>
+      </tr>
+      <tr>
+      <td align="left"><code>correct</code></td>
+      <td align="left"><code>code</code>; <code>from</code>, <code>to</code>, <code>note</code>, <code>confirmed</code></td>
+      <td align="left">Changes what is given and keeps the rest, with Undo</td>
+      </tr>
+      <tr>
+      <td align="left"><code>move</code></td>
+      <td align="left"><code>code</code>, <code>task</code>; <code>confirmed</code></td>
+      <td align="left">Moves an entry, with Undo</td>
+      </tr>
+      <tr>
+      <td align="left"><code>split</code></td>
+      <td align="left"><code>code</code>, <code>at</code>, <code>task</code>; <code>confirmed</code></td>
+      <td align="left">What comes after <code>at</code> goes to the task, with Undo</td>
+      </tr>
+      <tr>
+      <td align="left"><code>delete</code></td>
+      <td align="left"><code>code</code>, <code>confirmed</code></td>
+      <td align="left">Deletes an entry here and at the provider, with Undo</td>
+      </tr>
+      <tr>
+      <td align="left"><code>lunch</code>, <code>away</code>, <code>back</code></td>
+      <td align="left">--</td>
+      <td align="left">The user&#39;s mode. Outside the lunch hours, or before they end, the answer says the schedule changes it back</td>
+      </tr>
+      <tr>
+      <td align="left"><code>stand-up</code></td>
+      <td align="left">--</td>
+      <td align="left">Times the stand-up; <code>stop</code> then starts the tasks it stopped again. Refused during an interruption</td>
+      </tr>
+      <tr>
+      <td align="left"><code>end-day</code></td>
+      <td align="left"><code>confirmed</code></td>
+      <td align="left">Stops and logs every open task, with Undo. Never shuts the computer down</td>
+      </tr>
+      <tr>
+      <td align="left"><code>send-again</code></td>
+      <td align="left">--</td>
+      <td align="left"><code>requeued</code>: failed sends tried again; <code>refused</code>: those the provider refused for good, left alone</td>
+      </tr>
       </tbody></table></div>
       <p><code>task</code> names the open task to act on, by its key or id, and that task alone.
       It may be left out with one task open, and during an interruption, when the
       command acts on the interruption. With several tasks open and no <code>task</code>,
       nothing changes: <code>400 invalid-request</code> lists them.</p>
+      <p><code>interruption</code> is the code <code>to-place</code> gives. Left out, <code>place</code> and
+      <code>keep-off</code> act on the only one that waits, when no interruption runs;
+      otherwise <code>400 invalid-request</code> lists them. <code>code</code> is an entry&#39;s, from <code>day</code>
+      with <code>codes</code>. An unknown one is <code>404 not-found</code> and changes nothing.</p>
       <p>The writes are the window&#39;s own commands: the picker&#39;s start, Stop and
       Done through <code>SessionEnding</code> with their Undo, the engine&#39;s pause. An
       agent&#39;s stop shows the Undo bar in the app like a click&#39;s.</p>
@@ -5089,7 +5185,7 @@
       <tr>
       <td align="left"><code>409</code></td>
       <td align="left"><code>needs-confirmation</code></td>
-      <td align="left"><code>done</code> without <code>confirmed</code>: ask the user, then call again</td>
+      <td align="left"><code>done</code>, <code>discard</code>, <code>delete</code> or <code>end-day</code> without <code>confirmed</code>; a change in a closed week, or one that makes an entry overlap another: ask the user, then call again</td>
       </tr>
       </tbody></table></div>
       <p>The checks run after the screening every POST gets (below), so a page

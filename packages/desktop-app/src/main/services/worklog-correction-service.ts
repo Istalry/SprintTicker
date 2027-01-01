@@ -461,6 +461,15 @@ export class WorklogCorrectionService {
     return this._providers?.getProvider(send.providerId) ?? null;
   }
 
+  /**
+   * Whether its provider has this entry and cannot change it from here: a
+   * correction or a deletion is then made on this computer alone.
+   */
+  public providerKeeps(worklogId: string): boolean {
+    const send = this._worklogs.getSendOf(worklogId);
+    return send !== null && !WorklogCorrectionService.madeNoEntry(send) && !this.canCorrect(this.providerOf(send));
+  }
+
   private canCorrect(provider: ITaskProvider | null): boolean {
     return Boolean(provider?.findWorklog && provider.updateWorklog && provider.deleteWorklog);
   }

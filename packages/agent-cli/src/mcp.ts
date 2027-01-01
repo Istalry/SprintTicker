@@ -15,7 +15,8 @@ export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', 
 /** What the host is told about the server: when to use it, in a sentence or two. */
 export const SERVER_INSTRUCTIONS = 'SprintTicker tracks the user\'s working time against their tasks (Jira, OpenProject, or their own). '
   + 'Use these tools to answer what they worked on, how long, and what is left to send or place. '
-  + 'Answers are already totalled and worded: quote the figures rather than adding them up.';
+  + 'Answers are already totalled and worded: quote the figures rather than adding them up. '
+  + 'When an answer says to ask the user, ask them, and set confirmed only after they said yes.';
 
 interface JsonRpcRequest {
   jsonrpc: '2.0';
@@ -45,8 +46,9 @@ export function toolOf(command: AgentCommandSpec) {
     inputSchema: { type: 'object', properties, ...(required.length ? { required } : {}), additionalProperties: false },
     annotations: {
       readOnlyHint: !command.writes,
-      // The app's own Undo takes a write back for ten seconds; nothing is destroyed.
-      destructiveHint: false,
+      // The app's Undo takes a write back for ten seconds. What loses time once
+      // that has passed says so, for a host that asks the user.
+      destructiveHint: command.destructive === true,
       openWorldHint: false
     }
   };

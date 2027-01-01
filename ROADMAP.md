@@ -1232,8 +1232,8 @@ Ordered; each says what has to be true first.
   6. The bar, the Stream Deck and the tray: **done**, on the simulated bar
      only. Not tried on a real bar or deck.
 
-  Ships in **2.2.0**, with the Stream Deck plugin 0.7.0. **Before its tag is
-  pushed:** `pnpm db:check-migration` on the user's data, since 2.1.0 cannot
+  Ships in **2.2.0**, with the Stream Deck plugin 0.7.0. **Before its draft
+  is published:** `pnpm db:check-migration` on the user's data, since 2.1.0 cannot
   open the database afterwards.
 
 - **Work of your own on the fly, one line per task, a calendar** (a user's
@@ -1257,8 +1257,10 @@ Ordered; each says what has to be true first.
   with the ten-second Undo. On 2.0.1-rc2 (2026-11-24) the installed
   command read the user's day and `claude mcp list` shows it connected.
   Released in 2.0.2: 2.0.1 was folded into it rather than released on its
-  own (the user's choice, 2026-11-24). **Left:** the user's trial from Claude
-  Code and Claude desktop.
+  own (the user's choice, 2026-11-24). **A6** (2027-01-01) gives an agent the
+  rest of what the window does -- interruptions, corrections, lunch, the
+  stand-up, End my day, undo -- and ships in 2.2.0. **Left:** the user's
+  trial from Claude Code and Claude desktop.
 
 - **Stream Deck Mini, as an alternative to the bar** (planned 2026-10-16,
   revised 2026-10-22). The target is the six-key Mini: no dial, no screen,

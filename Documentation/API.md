@@ -267,20 +267,43 @@ as the body. The commands are `AGENT_COMMANDS`:
 | Command | Parameters | Answers |
 | :--- | :--- | :--- |
 | `now` | -- | Each task open, running or paused, its time and which is the main one (`openTasks`); an interruption and what it holds. `running` is what a command without `task` acts on |
-| `day` | `day`: `today` (default), `yesterday`, `last-working-day` or `YYYY-MM-DD` | The day's entries in the order worked, the total, each task's share, where the sends stand. When tasks ran together, `total` is the work time and `onTasks` every task's own, else null; `withRunning` has both with the tasks running now, when several are open |
+| `day` | `day`: `today` (default), `yesterday`, `last-working-day` or `YYYY-MM-DD`; `codes`: true to name each entry | The day's entries in the order worked, the total, each task's share, where the sends stand. When tasks ran together, `total` is the work time and `onTasks` every task's own, else null; `withRunning` has both with the tasks running now, when several are open |
 | `week` | `week`: `this-week` (default), `last-week`, or any of its days | Time per day, project and task; what the provider holds; time to place |
 | `check` | `week`, as above | Check my week's list |
-| `to-place` | -- | Interruptions waiting to be placed |
+| `to-place` | -- | Interruptions waiting to be placed, each with its `code` |
 | `tasks` | `search`: a key or words | Matching tasks, an exact key first, the user's own work included |
 | `start` | `task`: a key, or the id `tasks` gives; `alongside`: true to stop nothing | Starts it; with one running, switches (the main task is stopped and logged). Alongside a task already open, says so and starts no second timer. Refused during an interruption |
 | `stop` | `note` (optional): the entry's note; `task` | Stops and logs, held ten seconds for the user's Undo; during an interruption, ends it and takes the held tasks up again, and says that a `note` was not kept |
 | `done` | `confirmed`: true once the user said yes; `task` | Stop, then Done at the provider, with the same Undo; without `confirmed`, nothing happens |
 | `pause`, `resume` | `task` | The pause button |
+| `main` | `task` | Makes an open task the main one |
+| `start-own` | `name`; `project`, `note` (optional) | Starts work of the user's own; the main task is stopped and logged, as with `start` |
+| `discard` | `confirmed`; `task`, or `interruption`: the code of one that waits | Throws the time away, with Undo |
+| `undo` | -- | Takes back the last action, within ten seconds; names it |
+| `interrupt` | `name` (optional) | Starts an interruption. Refused while another runs |
+| `name` | `name`; `interruption` | Names the one that runs, or one that waits |
+| `keeps`, `waits` | `task` | During an interruption: this task runs through it from its beginning, or waits |
+| `place` | `task`; `interruption`; `confirmed` | Logs an interruption on a task, with Undo. Refused on a task that ran through it |
+| `keep-off` | `interruption` | Keeps it here, never sent. No Undo |
+| `add-time` | `task`, `from`, `to` (`09:30`); `day`, `note`, `confirmed` | Adds an entry, with Undo |
+| `correct` | `code`; `from`, `to`, `note`, `confirmed` | Changes what is given and keeps the rest, with Undo |
+| `move` | `code`, `task`; `confirmed` | Moves an entry, with Undo |
+| `split` | `code`, `at`, `task`; `confirmed` | What comes after `at` goes to the task, with Undo |
+| `delete` | `code`, `confirmed` | Deletes an entry here and at the provider, with Undo |
+| `lunch`, `away`, `back` | -- | The user's mode. Outside the lunch hours, or before they end, the answer says the schedule changes it back |
+| `stand-up` | -- | Times the stand-up; `stop` then starts the tasks it stopped again. Refused during an interruption |
+| `end-day` | `confirmed` | Stops and logs every open task, with Undo. Never shuts the computer down |
+| `send-again` | -- | `requeued`: failed sends tried again; `refused`: those the provider refused for good, left alone |
 
 `task` names the open task to act on, by its key or id, and that task alone.
 It may be left out with one task open, and during an interruption, when the
 command acts on the interruption. With several tasks open and no `task`,
 nothing changes: `400 invalid-request` lists them.
+
+`interruption` is the code `to-place` gives. Left out, `place` and
+`keep-off` act on the only one that waits, when no interruption runs;
+otherwise `400 invalid-request` lists them. `code` is an entry's, from `day`
+with `codes`. An unknown one is `404 not-found` and changes nothing.
 
 The writes are the window's own commands: the picker's start, Stop and
 Done through `SessionEnding` with their Undo, the engine's pause. An
@@ -299,7 +322,7 @@ as text, times local with their offset. A refusal is
 | `400` | `invalid-request` | A parameter it cannot read: a day that is not one; a key several tasks share (the user's own work), listed to choose by id; several tasks open and none named |
 | `404` | `not-found` | No such command; no working day to go back to; no task by that key, or not an open one |
 | `409` | `refused` | A write that does not apply now: nothing to stop, already paused, a start during an interruption |
-| `409` | `needs-confirmation` | `done` without `confirmed`: ask the user, then call again |
+| `409` | `needs-confirmation` | `done`, `discard`, `delete` or `end-day` without `confirmed`; a change in a closed week, or one that makes an entry overlap another: ask the user, then call again |
 
 The checks run after the screening every POST gets (below), so a page
 cannot reach them. The token is made when access is turned on, kept in

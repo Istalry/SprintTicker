@@ -124,3 +124,12 @@ export function checkScheduleSettings(settings: ScheduleSettingsDTO): string | n
   if (settings.workingDays !== undefined) return checkWorkingDays(settings.workingDays);
   return null;
 }
+
+/** The hours of lunch, and what the next look at the clock does with them. */
+export interface LunchHours {
+  from: string;
+  to: string;
+  isNow: boolean;
+  /** Back at work now, the schedule would start lunch again. */
+  returns: boolean;
+}

@@ -166,7 +166,7 @@ describe('AgentService, the reads an AI agent asks for', () => {
       durationSeconds: 900, source: 'bar', interruptedTaskKey: 'MG-12', index: 1, ofRun: 1
     }];
 
-    expect(service.run('to-place').text).toBe('1 interruption waits to be placed: 15m.\n- 2026-11-24 09:02-09:17 15m Interruption at 09:02 (during MG-12)');
+    expect(service.run('to-place').text).toBe('1 interruption waits to be placed: 15m.\n- 2026-11-24 09:02-09:17 15m Interruption at 09:02 (during MG-12) [code f]');
   });
 
   it('Tasks_AnExactKeyFirst_OwnWorkSaidSo', () => {

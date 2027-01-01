@@ -70,6 +70,30 @@ the list is `AGENT_COMMANDS` in `shared/agent-protocol.ts`.
 | `stop [<note>] [--task <task>]` | `stop_task` | Stops and logs what runs, or the open task named | `SessionEnding.complete` (Undo) |
 | `done --confirmed [--task <task>]` | `mark_done` | Stops and marks the task done at the provider | `SessionEnding.complete(…, true)` (Undo) |
 | `pause` / `resume` `[--task <task>]` | `pause_task` / `resume_task` | Pauses or resumes | `engine.pauseSession` / `resumeSession` |
+| `main <task>` | `make_main_task` | Makes an open task the main one | `startAlongside` |
+| `start-own <name>` | `start_own_work` | Starts work of the user's own, by its name | `engine.createOwnTask` |
+| `discard --confirmed [--task <task>] [--interruption <code>]` | `discard_running` | Throws away what runs, or an interruption that waits | `SessionEnding.discard`, `InterruptionService.discard` (Undo) |
+| `undo` | `undo_last` | Takes back the last action, within its ten seconds | `UndoService.run` |
+| `interrupt [<name>]` | `start_interruption` | Starts an interruption: every running task waits | `ContextScheduleService.interrupt` |
+| `name <name> [--interruption <code>]` | `name_interruption` | Names the one that runs, or one that waits | `InterruptionService.rename` |
+| `keeps <task>` / `waits <task>` | `keep_running` / `make_wait` | During an interruption, lets one task run through it, or wait | `setTaskWaits` |
+| `place <task> [--interruption <code>]` | `place_interruption` | Logs an interruption that waits on a task | `InterruptionService.place` (Undo) |
+| `keep-off [--interruption <code>]` | `keep_interruption_off` | Keeps it in SprintTicker, never sent | `InterruptionService.keepOff` |
+| `add-time <task> --from <time> --to <time>` | `add_time` | Adds time nobody timed | `addUndoably` |
+| `correct <code>` | `correct_entry` | Changes an entry's start, end or note | `correctUndoably` |
+| `move <code> <task>` | `move_entry` | Moves an entry to another task | `moveUndoably` |
+| `split <code> <time> <task>` | `split_entry` | Cuts an entry in two; the rest goes to the task | `splitUndoably` |
+| `delete <code> --confirmed` | `delete_entry` | Deletes an entry | `deleteUndoably` |
+| `lunch` / `away` / `back` | `start_lunch` / `go_away` / `come_back` | The mode chip's Lunch, Away and Working | `ContextScheduleService.chooseMode` |
+| `stand-up` | `join_stand_up` | Times the stand-up; the tasks it stops start again after it | `ContextScheduleService.joinStandup` |
+| `end-day --confirmed` | `end_day` | End my day, and never the computer's shutdown | `endDayUndoably` |
+| `send-again` | `send_again` | Tries the failed sends again | `OfflineSyncWorker.requeueFailedWorklogs` |
+
+**An entry and an interruption are named by a code**, which `day --codes`
+and `to-place` show: the first six characters of the random part of its id
+(`codeOf`). Never by its place in the list, which the next change moves,
+nor by its time, which two can share. A code two entries share is refused,
+with their ids. Without `--codes`, a day is easier to read and unchanged.
 
 A day is `today`, `yesterday`, `last-working-day` or `YYYY-MM-DD`, resolved
 **in main** on the app's clock and `WorkingCalendar`, so the client and the
@@ -154,6 +178,25 @@ Undo bar shows in the app.
 - **Done asks first**, as on the deck: it changes the ticket at the
   provider, so `mark_done` without `confirmed` answers `needs-confirmation`,
   and the tool's description tells the agent to confirm with the user.
+- **What loses time asks first too**: `discard` and `delete` without
+  `confirmed` change nothing and say what would be lost, and their MCP tools
+  are marked destructive. So does `end-day`, which lists the tasks it would
+  stop (the user's answers, 2027-01-01).
+- **A warning of the window is a question here.** The window shows a closed
+  week or an overlap beside the Save button; an agent's user sees no such
+  note, so the command is refused with `needs-confirmation` and the reason.
+  Only an overlap the change makes or lengthens is asked about.
+- **With several interruptions waiting, or one running, `place` and
+  `keep-off` never guess**: they list them with their codes. `discard` acts
+  on a waiting one only when given its code.
+- **An agent cannot shut the computer down**, whatever End my day's setting:
+  `AgentDesk.day.end` has no way to ask for it.
+- **The schedule still decides.** A lunch outside its hours, or a return
+  before they end, is changed back by the next check, and the answer says so.
+- **One function per action, shared with the window's handlers**
+  (`IPCHandlerRegistry.agentDesk`), so the window follows each change and
+  neither side has a copy. The app's refusals reach the agent in its own
+  words.
 - **A start by key** resolves among the listed tasks and the user's own
   work; a key that matches none, or several, is refused with the
   candidates.
@@ -180,6 +223,7 @@ it runs from a temporary folder gone at its exit.
 | **A3** | `sprintticker mcp`: the same commands as MCP tools over stdio | `tools/list` and `tools/call` tested; listed from Claude Code |
 | **A4** | Shipped in the installer, the setup lines in Settings | `verify:packed` checks it |
 | **A5** | The writes of section 6 | Each command and refusal tested |
+| **A6** | What the window does and the agent could not: interruptions, corrections, the day, undo (2027-01-01) | Each command run through the client against the app's real registry, `tests/support/agent-rig.ts` |
 
 ## 9. The user's answers (2026-11-24)
 
@@ -190,6 +234,8 @@ it runs from a temporary folder gone at its exit.
    switching task"), plus what the user types in Add time or Correct, and
    interruption names.
 4. **Shipped in the installer**, not a developer tool.
-5. **Defaults accepted:** a token, off until turned on; never the file when
+5. **Later, on 2027-01-01:** every action of the window is an agent's too;
+   discarding, deleting and ending the day are asked about first.
+6. **Defaults accepted:** a token, off until turned on; never the file when
    the app is closed; "yesterday" is the calendar's, `last-working-day` the
    working calendar's; the command is `sprintticker`.

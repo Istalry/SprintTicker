@@ -1,4 +1,5 @@
-import { AgentService } from '../services/agent-service';
+import { AgentDesk, AgentService } from '../services/agent-service';
+import { isCodeOf } from '../services/agent-context';
 import { agentActions } from '../services/agent-actions';
 import { checkOwnWork } from '../../shared/own-work';
 import { AgentAccess } from '../api/agent-api';
@@ -10,7 +11,7 @@ import { INITIAL_SYNC_HEALTH } from '../../shared/sync-health';
 import type { FirstRunService } from '../services/first-run-service';
 import type { ConnectionTestDTO, ConnectionTestRequestDTO, DeskDetectionDTO } from '../../shared/first-run';
 import { WorklogCorrectionService } from '../services/worklog-correction-service';
-import { ManualWorklogDTO, readWorklogTarget, WorklogCorrectionDTO, WorklogSplitDTO } from '../../shared/worklog-correction';
+import { ManualWorklogDTO, readWorklogTarget, WorklogCorrectionDTO, WorklogSplitDTO, WorklogTarget } from '../../shared/worklog-correction';
 import { worklogsToCsv } from '../../shared/worklog-csv';
 import type { DayShare } from '../../shared/work-split';
 import { app, ipcMain, BrowserWindow, dialog, shell } from 'electron';
@@ -39,7 +40,7 @@ import { ContextScheduleService } from '../services/context-schedule-service';
 import { ForgottenSessionService } from '../services/forgotten-session-service';
 import { DiagnosticExporter } from '../diagnostics/diagnostic-exporter';
 import { SystemAutomationService, ISystemAutomationService } from '../services/system-automation-service';
-import { StandupTaskDTO, SyncQueueSnapshotDTO, ActiveSessionDTO, DeviceStatusDTO, WindowsNotificationSettingsDTO, BitmapIconId, DeviceConfigDTO, ColorThemeId, UpdateStatusDTO, ProviderSyncResult, PreviewScreenId, ArgumentException, DiscardSessionResultDTO, ForgottenSessionReviewDTO, ForgottenSessionResolutionDTO, LaunchAtLoginStatusDTO, ShortcutsStatusDTO, ProviderCapabilitiesDTO, TaskDTO, UndoStateDTO, WeekChangeDTO, StandupRunningDTO } from '../../shared/dtos';
+import { StandupTaskDTO, SyncQueueSnapshotDTO, ActiveSessionDTO, DeviceStatusDTO, WindowsNotificationSettingsDTO, BitmapIconId, DeviceConfigDTO, ColorThemeId, UpdateStatusDTO, ProviderSyncResult, PreviewScreenId, ArgumentException, DiscardSessionResultDTO, ForgottenSessionReviewDTO, ForgottenSessionResolutionDTO, LaunchAtLoginStatusDTO, ShortcutsStatusDTO, ProviderCapabilitiesDTO, TaskDTO, UndoStateDTO, UserMode, WeekChangeDTO, StandupRunningDTO } from '../../shared/dtos';
 import { RECENT_TASKS_LIMIT } from '../../shared/previous-task';
 import { PickerDataDTO, pickerUsageSince, todayByTask } from '../../shared/task-picker';
 import { checkAdHocTitle } from '../../shared/interruption';
@@ -401,9 +402,117 @@ export class IPCHandlerRegistry {
         listedTasks: () => this.taskRepo.getAllListed(),
         ownTasks: () => this.taskRepo.getOwnListed(),
         projects: () => this.projectRepo.getAllProjects()
-      }, agentActions(this.engine, this.sessionEnding));
+      }, agentActions(this.engine, this.sessionEnding, this.agentDesk()));
     }
     return this._agentService;
+  }
+
+  /** What the window's handlers and an AI agent's commands both call, so the window follows either. */
+  private agentDesk() {
+    const andTell = <T>(result: T): T => {
+      this.broadcastInterruptions();
+      return result;
+    };
+    return {
+      lastWeekClosed: () => this.contextScheduleService.getLastWeekClosed(),
+      interruptions: {
+        start: () => { this.contextScheduleService.interrupt(); },
+        rename: (id: string, name: string) => andTell(this.interruptions().rename(id, name)),
+        setWaits: (id: string, sessionId: string, waits: boolean) => setTaskWaits(this.engine, id, sessionId, waits),
+        place: (id: string, taskId: string) => andTell(this.interruptions().place([id], taskId)),
+        keepOff: (id: string) => andTell(this.interruptions().keepOff([id])),
+        discard: (id: string) => andTell(this.interruptions().discard(id))
+      },
+      entries: {
+        find: (code: string) => this.worklogRepo.findWorklogsByIdPart(code).filter(log => isCodeOf(code, log.id)),
+        add: (entry: ManualWorklogDTO) => this.edit((corrections, edits) => edits ? addUndoably(edits, entry) : corrections.add(entry)),
+        correct: (id: string, correction: WorklogCorrectionDTO) =>
+          this.edit((corrections, edits) => edits ? correctUndoably(edits, id, correction) : corrections.correct(id, correction)),
+        move: (id: string, target: WorklogTarget) =>
+          this.edit((corrections, edits) => edits ? moveUndoably(edits, id, target) : corrections.reassign(id, target)),
+        split: (id: string, split: WorklogSplitDTO) =>
+          this.edit((corrections, edits) => edits ? splitUndoably(edits, id, split) : corrections.split(id, split)),
+        remove: (id: string) => this.edit((corrections, edits) => edits ? deleteUndoably(edits, id) : corrections.remove(id)),
+        providerKeeps: (id: string) => this.worklogCorrections?.providerKeeps(id) ?? false
+      },
+      day: {
+        mode: () => this.priorityEngine.getUserMode(),
+        chooseMode: (mode: UserMode) => this.contextScheduleService.chooseMode(mode),
+        lunchHours: () => this.contextScheduleService.lunchHours(),
+        standupReturns: () => this.contextScheduleService.standupReturns(),
+        joinStandup: () => this.contextScheduleService.joinStandup(),
+        end: () => {
+          this.contextScheduleService.closeEodPrompt();
+          this.wrapUpDay();
+        }
+      },
+      sendAgain: () => {
+        const requeued = this.syncWorker?.requeueFailedWorklogs() ?? 0;
+        if (requeued > 0) {
+          this.syncWorker?.processPendingQueue().catch(err => console.error('[Agent] Sending again failed:', err));
+        }
+        return { requeued, refused: this.worklogRepo.getRefusedWorklogs().length };
+      },
+      undo: { current: () => this.undo?.current() ?? null, run: () => this.takeBack() }
+    } satisfies AgentDesk;
+  }
+
+  /** One change to an entry, with Undo when there is one, and the window told. */
+  private edit<T>(change: (corrections: WorklogCorrectionService, edits: WorklogEditDeps | null) => T): T {
+    if (!this.worklogCorrections) throw new Error('Worklog corrections are unavailable.');
+    const result = change(this.worklogCorrections, this.worklogEdits());
+    this.broadcast(IPCChannel.ON_WORKLOGS_UPDATED, this.worklogRepo.getTodaysWorklogs());
+    return result;
+  }
+
+  /**
+   * Ends the day, for the window and for an AI agent: every open task
+   * stopped and logged, with Undo, and the bar's completion screen.
+   * `onCommit` runs once Undo has passed -- the window's shutdown; an agent
+   * gives none.
+   *
+   * Through the schedule service, which drops the restarts first: a
+   * stand-up ended by the wrap-up must not bring its task back overnight.
+   */
+  private wrapUpDay(onCommit?: () => void): void {
+    const stop = () => this.contextScheduleService.stopForWrapUp();
+    if (this.undo) {
+      endDayUndoably({ db: this.worklogRepo.getConnection().getDb(), undo: this.undo, engine: this.engine }, stop, {
+        ...(onCommit ? { onCommit } : {}),
+        onUndo: () => { void this.endDayShutdown.cancel(); }
+      });
+    } else {
+      stop();
+      onCommit?.();
+    }
+
+    // The bar's completion screen, then the display goes back once it is over.
+    this.renderer.renderEodCompleted();
+    //
+    // The test branch releases at once instead. Audit F-35 flagged this shape
+    // as test logic in production code, and it is -- kept because the
+    // alternative is worse: a timer of seconds either leaves a handle open past the
+    // end of the run, or makes every EOD test wait out five real seconds.
+    // What differs between the branches is only *when* the lock is released,
+    // never whether, so no assertion here depends on the branch it took.
+    if (process.env.NODE_ENV !== 'test') {
+      setTimeout(() => {
+        try {
+          // The release hands the display back itself; see CANCEL below.
+          this.priorityEngine.releaseActiveLock('eodWrapUpPriority');
+        } catch {
+          // Ignore if app closed
+        }
+      }, EOD_COMPLETE_DISPLAY_SECONDS * 1000);
+    } else {
+      this.priorityEngine.releaseActiveLock('eodWrapUpPriority');
+    }
+  }
+
+  private takeBack(): boolean {
+    const undone = this.undo?.run() ?? false;
+    if (undone) this.broadcast(IPCChannel.ON_WORKLOGS_UPDATED, this.worklogRepo.getTodaysWorklogs());
+    return undone;
   }
 
   public registerAllHandlers(): void {
@@ -481,14 +590,11 @@ export class IPCHandlerRegistry {
         return this.engine.isInterrupted() ? this.sessionEnding.discard().success : false;
       }
       if (typeof id !== 'string' || !id) throw new ArgumentException('Discarding needs an interruption id.', 'id');
-      const discarded = this.interruptions().discard(id);
-      this.broadcastInterruptions();
-      return discarded;
+      return this.agentDesk().interruptions.discard(id);
     });
     ipcMain.handle(IPCChannel.INTERRUPTION_RENAME, async (_event, id: unknown, name: unknown) => {
       if (typeof id !== 'string' || !id) throw new ArgumentException('Naming needs an interruption id.', 'id');
-      this.interruptions().rename(id, checkAdHocTitle(name));
-      this.broadcastInterruptions();
+      this.agentDesk().interruptions.rename(id, checkAdHocTitle(name));
     });
     ipcMain.handle(IPCChannel.INTERRUPTION_MOVE_START, async (_event, atUtc: unknown) => {
       const at = typeof atUtc === 'string' ? new Date(atUtc) : null;
@@ -507,8 +613,7 @@ export class IPCHandlerRegistry {
       if (typeof id !== 'string' || !id || typeof taskId !== 'string' || !taskId) {
         throw new ArgumentException('Placing needs an interruption and a task.');
       }
-      this.interruptions().place([id], taskId);
-      this.broadcastInterruptions();
+      this.agentDesk().interruptions.place(id, taskId);
     });
     ipcMain.handle(IPCChannel.INTERRUPTION_PLACE_MANY, async (_event, ids: unknown, taskId: unknown) => {
       if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string' && id) || typeof taskId !== 'string' || !taskId) {
@@ -519,8 +624,7 @@ export class IPCHandlerRegistry {
     });
     ipcMain.handle(IPCChannel.INTERRUPTION_KEEP_OFF, async (_event, id: unknown) => {
       if (typeof id !== 'string' || !id) throw new ArgumentException('Keeping off needs an interruption id.', 'id');
-      this.interruptions().keepOff([id]);
-      this.broadcastInterruptions();
+      this.agentDesk().interruptions.keepOff(id);
     });
     ipcMain.handle(IPCChannel.INTERRUPTION_GET_TO_PLACE, async () => this.interruptions().getToPlace());
     // Ended from anywhere -- the bar, the deck, the tray, lunch -- the lists follow.
@@ -565,11 +669,7 @@ export class IPCHandlerRegistry {
       return stored;
     });
     ipcMain.handle(IPCChannel.GET_UNDO, async (): Promise<UndoStateDTO | null> => this.undo?.current() ?? null);
-    ipcMain.handle(IPCChannel.RUN_UNDO, async (): Promise<boolean> => {
-      const undone = this.undo?.run() ?? false;
-      if (undone) this.broadcast(IPCChannel.ON_WORKLOGS_UPDATED, this.worklogRepo.getTodaysWorklogs());
-      return undone;
-    });
+    ipcMain.handle(IPCChannel.RUN_UNDO, async (): Promise<boolean> => this.takeBack());
     this.undo?.onChanged(state => this.broadcast(IPCChannel.ON_UNDO_CHANGED, state));
 
     ipcMain.handle(IPCChannel.GET_PREVIOUS_TASK, async (): Promise<TaskDTO | null> => this.engine.getPreviousTask());
@@ -981,44 +1081,10 @@ export class IPCHandlerRegistry {
         console.warn('[EOD] Editor save error:', err);
       }
 
-      // Through the schedule service, which drops the restarts first: a
-      // stand-up ended by the wrap-up must not bring its task back overnight.
       // The shutdown waits for Undo to pass and the queue to answer (S17).
-      const startShutdown = () => {
+      this.wrapUpDay(shutdown ? () => {
         this.endDayShutdown.start().catch(err => console.error('[EOD] The shutdown failed:', err));
-      };
-      const stop = () => this.contextScheduleService.stopForWrapUp();
-      if (this.undo) {
-        endDayUndoably({ db: this.worklogRepo.getConnection().getDb(), undo: this.undo, engine: this.engine }, stop, {
-          ...(shutdown ? { onCommit: startShutdown } : {}),
-          onUndo: () => { void this.endDayShutdown.cancel(); }
-        });
-      } else {
-        stop();
-        if (shutdown) startShutdown();
-      }
-
-      // The bar's completion screen, then the display goes back once it is over.
-      this.renderer.renderEodCompleted();
-      //
-      // The test branch releases at once instead. Audit F-35 flagged this shape
-      // as test logic in production code, and it is -- kept because the
-      // alternative is worse: a timer of seconds either leaves a handle open past the
-      // end of the run, or makes every EOD test wait out five real seconds.
-      // What differs between the branches is only *when* the lock is released,
-      // never whether, so no assertion here depends on the branch it took.
-      if (process.env.NODE_ENV !== 'test') {
-        setTimeout(() => {
-          try {
-            // The release hands the display back itself; see CANCEL below.
-            this.priorityEngine.releaseActiveLock('eodWrapUpPriority');
-          } catch {
-            // Ignore if app closed
-          }
-        }, EOD_COMPLETE_DISPLAY_SECONDS * 1000);
-      } else {
-        this.priorityEngine.releaseActiveLock('eodWrapUpPriority');
-      }
+      } : undefined);
 
       return { success: true, savedVSCode };
     });
@@ -1331,10 +1397,7 @@ export class IPCHandlerRegistry {
       if (typeof worklogId !== 'string' || !isWorklogCorrection(correction)) {
         throw new ArgumentException('A correction needs a worklog id, a duration, a start and a comment.');
       }
-      const edits = this.worklogEdits();
-      const corrected = edits ? correctUndoably(edits, worklogId, correction) : this.worklogCorrections.correct(worklogId, correction);
-      this.broadcast(IPCChannel.ON_WORKLOGS_UPDATED, this.worklogRepo.getTodaysWorklogs());
-      return corrected;
+      return this.agentDesk().entries.correct(worklogId, correction);
     });
 
     ipcMain.handle(IPCChannel.MOVE_WORKLOG, async (_event, worklogId: unknown, value: unknown) => {
@@ -1343,10 +1406,7 @@ export class IPCHandlerRegistry {
       if (typeof worklogId !== 'string' || !worklogId || !target) {
         throw new ArgumentException('A move needs a worklog id and a task id or a name.');
       }
-      const edits = this.worklogEdits();
-      const moved = edits ? moveUndoably(edits, worklogId, target) : this.worklogCorrections.reassign(worklogId, target);
-      this.broadcast(IPCChannel.ON_WORKLOGS_UPDATED, this.worklogRepo.getTodaysWorklogs());
-      return moved;
+      return this.agentDesk().entries.move(worklogId, target);
     });
 
     // One entry refused (P11c): Today's card lists them; Keep off ends one here.
@@ -1363,10 +1423,7 @@ export class IPCHandlerRegistry {
     ipcMain.handle(IPCChannel.CREATE_MANUAL_WORKLOG, async (_event, entry: unknown) => {
       if (!this.worklogCorrections) throw new Error('Worklog corrections are unavailable.');
       if (!isManualWorklog(entry)) throw new ArgumentException('Added time needs a task, a duration, a start and a note.');
-      const edits = this.worklogEdits();
-      const added = edits ? addUndoably(edits, entry) : this.worklogCorrections.add(entry);
-      this.broadcast(IPCChannel.ON_WORKLOGS_UPDATED, this.worklogRepo.getTodaysWorklogs());
-      return added;
+      return this.agentDesk().entries.add(entry);
     });
 
     // Split in two (S16c): the entry shortened, then the rest on the task chosen, both through the queue.
@@ -1376,19 +1433,13 @@ export class IPCHandlerRegistry {
       if (typeof worklogId !== 'string' || !worklogId || !split) {
         throw new ArgumentException('A split needs a worklog id, a moment and a task id or a name.');
       }
-      const edits = this.worklogEdits();
-      const pieces = edits ? splitUndoably(edits, worklogId, split) : this.worklogCorrections.split(worklogId, split);
-      this.broadcast(IPCChannel.ON_WORKLOGS_UPDATED, this.worklogRepo.getTodaysWorklogs());
-      return pieces;
+      return this.agentDesk().entries.split(worklogId, split);
     });
 
     ipcMain.handle(IPCChannel.DELETE_WORKLOG, async (_event, worklogId: unknown) => {
       if (!this.worklogCorrections) throw new Error('Worklog corrections are unavailable.');
       if (typeof worklogId !== 'string') throw new ArgumentException('A deletion needs a worklog id.');
-      const edits = this.worklogEdits();
-      if (edits) deleteUndoably(edits, worklogId);
-      else this.worklogCorrections.remove(worklogId);
-      this.broadcast(IPCChannel.ON_WORKLOGS_UPDATED, this.worklogRepo.getTodaysWorklogs());
+      this.agentDesk().entries.remove(worklogId);
       return true;
     });
 

@@ -9,7 +9,7 @@ import { DisplayRenderer } from '../hardware/display-renderer';
 import { ScheduleSettingsDTO, ArgumentException, ArgumentNullException, ActiveSessionDTO, CeremonyPromptDTO, ResumePromptDTO, StandupTaskDTO, WeekEndedDTO, StandupRunningDTO } from '../../shared/dtos';
 import type { PromptAnnouncement, PromptOutlet } from '../windows/prompt-outlet';
 import { FlowSettingKey, readStandupTask } from '../../shared/flow-settings';
-import { DAILY_STANDUP_TITLE, normalizeScheduleSettings } from '../../shared/schedule-defaults';
+import { DAILY_STANDUP_TITLE, LunchHours, normalizeScheduleSettings } from '../../shared/schedule-defaults';
 import { addLocalDays, atLocalTime, localDateKey, localMidnight } from '../../shared/local-date';
 import { weekStartKey } from '../../shared/working-days';
 import { WorkingCalendar } from './working-calendar';
@@ -389,9 +389,33 @@ export class ContextScheduleService {
   public standupRunning(): StandupRunningDTO | null {
     const session = this._engine.getCurrentSession();
     if (!session || !this.isStandup(session)) return null;
+    const waiting = this.waitingOnStandup(session);
+    return { returnsToKey: waiting ? waiting.taskKey ?? waiting.customTitle ?? null : null };
+  }
+
+  /** Every task the stand-up's end starts again, by key; null when the stand-up is not what runs now. */
+  public standupReturns(): string[] | null {
+    const session = this._engine.getCurrentSession();
+    if (!session || !this.isStandup(session)) return null;
+    const waiting = this.waitingOnStandup(session);
+    return waiting ? tasksOf(waiting).map(task => task.taskKey ?? task.customTitle ?? task.taskId) : [];
+  }
+
+  private waitingOnStandup(session: ActiveSessionDTO): SetAside | null {
     const stored = this._settingsRepo.getSetting<unknown>(ContextScheduleService.SET_ASIDE_KEY, null);
-    const waiting = isSetAside(stored) && stored.after === 'standup' && stored.endsWith === session.sessionId;
-    return { returnsToKey: waiting ? stored.taskKey ?? stored.customTitle ?? null : null };
+    return isSetAside(stored) && stored.after === 'standup' && stored.endsWith === session.sessionId ? stored : null;
+  }
+
+  /** The lunch hours, as `evaluateSchedule` reads them, and whether it would take the user back to lunch now. */
+  public lunchHours(now: Date = new Date()): LunchHours {
+    const settings = this.schedule();
+    const isNow = this.isLunchHour();
+    return {
+      from: settings.lunchStartTime || settings.lunchStart || '12:30',
+      to: settings.lunchEndTime || settings.lunchEnd || '13:30',
+      isNow,
+      returns: isNow && !this.isWorkingThroughLunch() && !this.interruptionRunning() && this._calendar.isWorkingDay(localDateKey(now))
+    };
   }
 
   /// <summary>
@@ -1266,9 +1290,10 @@ export class ContextScheduleService {
     // Resumed, or another started: the break's question is answered.
     this.forgetHeldBreak();
     if (this._resumePrompt) {
-      // Something else started while the question was up: it is moot.
+      // Something else started while the question was up: it is moot. During
+      // the lunch hours it is also working through lunch, below, or the next
+      // check would pause what the user has just resumed.
       this.closeResumePrompt();
-      return;
     }
     if (!this.isDuringLunch()) return;
     this.forgetLunchResume();

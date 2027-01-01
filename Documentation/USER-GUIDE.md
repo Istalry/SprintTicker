@@ -176,8 +176,9 @@ the page says so. Without a bar, only the bar remote is there.
 
 🤖 **AI agents**, in **Data**, lets Claude Code or Claude desktop ask
 SprintTicker what you worked on -- "what did I do yesterday?", "how much
-went on MG-12 last week?", "is anything left to place?" -- and start, stop,
-pause or resume a task, or mark one done, when you ask it to. It is off
+went on MG-12 last week?", "is anything left to place?" -- and act when you
+ask it to: start, stop or pause a task, start an interruption and place it,
+add or correct time, go to lunch, end your day. It is off
 until you turn it on. Turned on, it shows:
 
 - **Token**, which an agent needs. **Make a new one** stops every agent
@@ -196,8 +197,9 @@ it asks the running app: with SprintTicker closed, the agent is told so.
 
 What the agent reads -- task keys and titles, your entries and their notes
 -- goes to the AI with your conversation. A stop it makes shows the Undo
-bar here like one you make, for ten seconds before anything is sent, and
-it marks a task done only after asking you. The portable build cannot give
+bar here like one you make, for ten seconds before anything is sent. It asks
+you before it marks a task done, discards or deletes time, ends your day,
+or changes a week you closed. It can never shut your computer down. The portable build cannot give
 an agent the command, since it runs from a folder that is gone once it
 closes: install SprintTicker for it.
 

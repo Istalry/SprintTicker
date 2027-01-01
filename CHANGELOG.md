@@ -21,6 +21,13 @@
   `--task MG-12` makes `stop`, `done`, `pause` and `resume` act on that task
   only. With several open and none named, nothing changes and they are
   listed. A day and a week give both totals.
+- **AI agents and the `sprintticker` command do what the window does.** They
+  start, name and place an interruption, choose which tasks it pauses, and
+  add, correct, move, split or delete an entry. They also start work of your
+  own, discard, undo, start lunch, join the stand-up, end your day, and send
+  again what failed. They ask you before they discard, delete, end your day,
+  change a closed week or make two entries overlap. They can never shut the
+  computer down.
 - **The bar, the Stream Deck and the tray count the other tasks.** They show
   the main task and **+1** for each other one running. The tray's Pause and
   Stop name the task they act on. When the main task ends, the next is
@@ -47,6 +54,10 @@
 
 - **Choosing a task for an interruption says why it is refused.** The task
   picker used to close, and nothing happened.
+- **Lunch leaves a task alone once you resume it.** Back before the end of
+  lunch, pressing Resume on the task while "Back at your desk?" was asked did
+  not count as working through lunch: the task was paused again within
+  30 seconds.
 - **LOGGED and DONE! play to the end** when another task takes the place of
   the one that ended.
 - **The stand-up during an interruption brings your task back.** With one

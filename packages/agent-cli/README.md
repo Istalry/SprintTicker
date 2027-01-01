@@ -37,26 +37,43 @@ sprintticker stop "Pairing with Rin"
 sprintticker stop --task MG-12 "Pairing with Rin"
 sprintticker done --confirmed
 sprintticker pause
-sprintticker --help
+sprintticker interrupt "Call with Marc"
+sprintticker place MG-12                  # the interruption that waits
+sprintticker day --codes                  # names each entry, for the next four
+sprintticker correct 3fa9c1 --to 10:45
+sprintticker move 3fa9c1 MG-13
+sprintticker split 3fa9c1 10:15 MG-13
+sprintticker delete 3fa9c1 --confirmed
+sprintticker add-time MG-12 --from 09:00 --to 09:45
+sprintticker lunch
+sprintticker end-day --confirmed
+sprintticker undo
+sprintticker --help                       # every command
 ```
 
 Each command takes its parameters in order, or as `--name value`; `--json`
 prints the whole answer. Exit codes: 0 answered, 1 refused (access off, a
-wrong token, a day that is not one, Done not confirmed, several tasks open
-and none named), 2 not understood, 3 SprintTicker not
+wrong token, a day that is not one, a command that needs `--confirmed`,
+several tasks open and none named), 2 not understood, 3 SprintTicker not
 running.
 
 With several tasks open, `stop`, `done`, `pause` and `resume` need `--task`:
 without it they change nothing and list the tasks. The words after `stop`
 are always its note, never a task.
 
+`--confirmed` means the user said yes. `done`, `discard`, `delete` and
+`end-day` always need it. A correction needs it in a closed week, or when it
+makes two entries overlap. Without it nothing changes, and the answer says
+what would happen.
+
 ## The MCP server
 
 `sprintticker mcp` speaks MCP over stdio: the same commands as tools
-(`get_running`, `get_day`, `get_week`, `check_week`, `get_to_place`,
-`find_tasks`, and the writes `start_task`, `stop_task`, `mark_done`,
-`pause_task`, `resume_task`), each returning the app's text, and its JSON as structured
-content. No SDK: newline-delimited JSON-RPC, in `src/mcp.ts`.
+(`get_day`, `start_task`, `correct_entry`…, all listed in
+[AGENT-INTERFACE.md](../../Documentation/AGENT-INTERFACE.md#3-the-commands)),
+each returning the app's text, and its JSON as structured content. The two
+that lose time, `discard_running` and `delete_entry`, are marked destructive.
+No SDK: newline-delimited JSON-RPC, in `src/mcp.ts`.
 
 ## Building and testing
 

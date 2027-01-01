@@ -406,6 +406,12 @@ wrote: which day "yesterday" is, the totals and a state's words are
 - **A command is a reader until it is a write the window already makes.**
   A read goes through the readers the window's channels use; a write, the
   same commands a click, a bar press or a deck key reach.
+- **What a click does and what a command does is one function**,
+  `IPCHandlerRegistry.agentDesk`: it does the work and tells the window. A
+  new action goes there, never into `AgentService`. **What the window only
+  warns about, the agent is refused** until `confirmed` -- a closed week, an
+  overlap -- since the user sees no note beside a command. An entry is named
+  by the random part of its id (`codeOf`), never by its place or its time.
 - **With several tasks open, a command without `task` changes nothing** and
   lists them; never fall back to the main one. Two traps: a named task is
   resumed by its session id, since the engine's plain resume also brings

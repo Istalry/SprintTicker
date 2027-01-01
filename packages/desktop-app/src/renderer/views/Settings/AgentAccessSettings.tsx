@@ -45,7 +45,7 @@ export const AgentAccessSettings: React.FC = () => {
   return (
     <SettingRow
       title="AI agents"
-      description={'Lets Claude Code or Claude desktop read your time, and start, pause or stop a task, through the sprintticker tool. '
+      description={'Lets Claude Code or Claude desktop read your time, and time tasks, correct entries or end your day when you ask, through the sprintticker tool. '
         + 'What it reads -- task keys and titles, entries and their notes -- goes to the AI with your conversation.'}
       control={(
         <SettingSwitch

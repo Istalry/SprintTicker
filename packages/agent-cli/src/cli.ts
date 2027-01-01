@@ -19,13 +19,14 @@ export interface CliIo {
 
 export type Asker = (command: string, request: AgentRequest, settings: ClientSettings) => Promise<AskResult>;
 
-/** The commands' column in `--help`: the longest of them. */
+/** The commands' column in `--help`. */
 const USAGE_WIDTH = 34;
 
-/** How an optional parameter is typed: `note`, `--confirmed`, `--task <task>`. */
-function optionalUsage(name: string, spec: AgentParamSpec): string {
+/** How a parameter is typed: `note`, `--confirmed`, `--task <task>`. */
+function paramUsage(name: string, spec: AgentParamSpec): string {
   if (spec.type === 'boolean') return `--${name}`;
-  return spec.named ? `--${name} <${name}>` : name;
+  const value = spec.value ?? name;
+  return spec.named ? `--${name} <${value}>` : value;
 }
 
 /** `--help`: every command, from the protocol's own list. */
@@ -39,8 +40,11 @@ export function usage(): string {
     'Commands:'
   ];
   for (const command of AGENT_COMMANDS) {
-    const args = Object.entries(command.params).map(([name, p]) => (p.required ? `<${name}>` : `[${optionalUsage(name, p)}]`)).join(' ');
-    lines.push(`  ${`${command.name} ${args}`.trimEnd().padEnd(USAGE_WIDTH)} ${command.description}`);
+    const args = Object.entries(command.params).map(([name, p]) => (!p.required ? `[${paramUsage(name, p)}]` : p.named ? paramUsage(name, p) : `<${paramUsage(name, p)}>`)).join(' ');
+    const typed = `${command.name} ${args}`.trimEnd();
+    // One too long for its column has the description under it, in the same place.
+    if (typed.length > USAGE_WIDTH) lines.push(`  ${typed}`);
+    lines.push(`  ${(typed.length > USAGE_WIDTH ? '' : typed).padEnd(USAGE_WIDTH)} ${command.description}`);
   }
   lines.push(
     '',
@@ -86,7 +90,7 @@ export function parseArgs(command: AgentCommandSpec, args: readonly string[]): {
   const strings = Object.entries(command.params).filter(([, p]) => p.type === 'string');
   const names = strings.filter(([, p]) => !p.named).map(([name]) => name);
   if (positional.length > 0 && names.length === 0) {
-    const named = strings.map(([name, p]) => optionalUsage(name, p)).join(' ');
+    const named = strings.map(([name, p]) => paramUsage(name, p)).join(' ');
     return named ? `${command.name} takes no loose words, only ${named}.` : `${command.name} takes no arguments.`;
   }
   names.forEach((name, i) => {
@@ -94,7 +98,7 @@ export function parseArgs(command: AgentCommandSpec, args: readonly string[]): {
     request[name] = i === names.length - 1 ? positional.slice(i).join(' ') : positional[i];
   });
   for (const [name, spec] of Object.entries(command.params)) {
-    if (spec.required && (request[name] === undefined || request[name] === '')) return `${command.name} needs <${name}>.`;
+    if (spec.required && (request[name] === undefined || request[name] === '')) return `${command.name} needs ${spec.named ? paramUsage(name, spec) : `<${paramUsage(name, spec)}>`}.`;
   }
   return { request, json };
 }

@@ -139,6 +139,17 @@ describe('sprintticker, the AI agent\'s client', () => {
       expect(usage()).toContain(AGENT_TOKEN_ENV);
     });
 
+    it('Help_EveryDescriptionInOneColumn_ACodeCalledACode', () => {
+      const lines = usage().split('\n');
+      const column = lines.find(line => line.startsWith('  now '))!.indexOf('What is being timed');
+      for (const command of AGENT_COMMANDS) {
+        const line = lines.find(said => said.includes(command.description))!;
+        expect([command.name, line.indexOf(command.description)]).toEqual([command.name, column]);
+      }
+      expect(usage()).toContain('  place <task> [--interruption <code>] [--confirmed]\n');
+      expect(usage()).toContain('  add-time <task> --from <time> --to <time> [--day <day>]');
+    });
+
     it('ParseArgs_ABooleanFlag_IsTrue', () => {
       const spec = { name: 'x', tool: 'x', description: '', writes: true, params: { confirmed: { type: 'boolean' as const, description: '' } } };
 
@@ -186,6 +197,14 @@ describe('sprintticker, the AI agent\'s client', () => {
       expect(findTasks.inputSchema).toMatchObject({ type: 'object', required: ['search'] });
       expect(answer.result.tools.filter(t => !AGENT_COMMANDS.find(c => c.tool === t.name)!.writes).every(t => t.annotations.readOnlyHint)).toBe(true);
       expect(answer.result.tools.find(t => t.name === 'stop_task')!.annotations.readOnlyHint).toBe(false);
+    });
+
+    it('ToolsList_WhatLosesTime_IsMarkedDestructive_AndNeedsConfirmed', () => {
+      const destructive = AGENT_COMMANDS.filter(c => c.destructive);
+
+      expect(destructive.map(c => c.name)).toContain('discard');
+      for (const command of AGENT_COMMANDS) expect(toolOf(command).annotations.destructiveHint).toBe(command.destructive === true);
+      for (const command of destructive) expect(command.params.confirmed).toMatchObject({ type: 'boolean' });
     });
 
     it('ToolsCall_ForwardsToTheApp_TextAndStructuredContent', async () => {
